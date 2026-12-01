@@ -15,8 +15,13 @@ endpoints, and each claim says how to check it. Written to be useful to anyone b
 
 The runtime has `Balances`, `Contracts` and `Revive` pallets side by side.
 
-- **Solidity runs on pallet-revive** (`allowEVMBytecode = true`, `chainId = 420420777`). Standard solc bytecode works; use the **`paris`** EVM version
-  (no `PUSH0`). The EVM RPC speaks the normal `eth_*` methods.
+- **Solidity runs on pallet-revive** (`allowEVMBytecode = true`, `chainId = 420420777`). Standard solc bytecode works, **including newer EVM versions**: the node accepted init code using `PUSH0`, `MCOPY` and `TSTORE`
+  (and rejected an undefined opcode, so the test can fail), and `eth_estimateGas` succeeded for a real contract compiled for `paris`, `shanghai` and `cancun`.
+  Portaldot's own EVM documentation uses `cancun`. PortalOps compiles its example contracts for `paris` because they were deployed that way and their
+  committed artifacts must stay byte-identical; a newer version also makes the code a little smaller (`PortalPing`: 454 bytes on `paris`, 438 on `shanghai`
+  and `cancun`), which matters because code carries a deposit. We corrected this note: we had first written that `PUSH0` was unsupported, which we had
+  assumed and not tested. Re-check: run `eth_call` with the init code `0x5f5ff3` (`PUSH0 PUSH0 RETURN`), or `eth_estimateGas` on a creation transaction
+  compiled for `cancun`. The EVM RPC speaks the normal `eth_*` methods.
 - **Rust ink! runs on the Contracts pallet**, reached through the native RPC. The pallet is recent (it has `maxTransientStorageSize`,
   `maxDelegateDependencies`), compatible with **ink! 5** and `cargo-contract` 5. Contracts emit `Contracts.ContractEmitted` runtime events, not
   EVM logs, so an EVM tool never sees them. (PortalOps reads both: see [Rust (ink!) contracts](../guides/ink-contracts.md).)

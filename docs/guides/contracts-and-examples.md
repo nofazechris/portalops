@@ -89,8 +89,10 @@ A test fails if the committed artifacts are older than the Solidity sources.
 
 ### Compiler settings
 
-The examples are compiled with `solc` 0.8.x for the **`paris`** EVM version (no `PUSH0` or newer opcodes), optimiser on at 200 runs, because
-the testnet's EVM was not verified to support later opcodes. If you compile your own contracts for this network, use `paris` as well.
+The examples are compiled with `solc` 0.8.x for the **`paris`** EVM version, optimiser on at 200 runs. That is the conservative choice (the deployed
+contracts use it, so their artifacts must stay identical), not a requirement: the testnet also runs newer opcodes, and contracts compiled for `shanghai`
+or `cancun` deploy fine (see the [field notes](../architecture/network-compatibility.md)). Use whichever your tooling defaults to; the
+[verified-contracts registry](verified-contracts.md) tries `paris`, then `shanghai` and `cancun`, or you can name the version.
 
 ## What has and has not been verified
 

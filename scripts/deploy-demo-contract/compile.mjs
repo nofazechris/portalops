@@ -13,7 +13,7 @@ const input = {
   language: "Solidity",
   sources: { "PortalQuest.sol": { content: source } },
   settings: {
-    // "paris" avoids PUSH0 and newer opcodes the testnet EVM may not support.
+    // "paris" is the conservative choice and what the deployed contracts use (their artifacts must stay identical); newer versions also work on this testnet.
     evmVersion: "paris",
     optimizer: { enabled: true, runs: 200 },
     outputSelection: { "*": { "*": ["abi", "evm.bytecode.object", "evm.deployedBytecode.object"] } },

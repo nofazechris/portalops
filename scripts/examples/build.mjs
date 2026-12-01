@@ -29,7 +29,7 @@ for (const f of FILES) {
   const input = {
     language: "Solidity",
     sources: { [`${f.name}.sol`]: { content: source } },
-    // "paris" avoids PUSH0 and newer opcodes the testnet EVM may not support.
+    // "paris" is the conservative choice and what the deployed contracts use (their artifacts must stay identical); newer versions also work on this testnet.
     settings: { evmVersion: "paris", optimizer: { enabled: true, runs: 200 }, outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } } },
   };
   const res = JSON.parse(solc.compile(JSON.stringify(input)));

@@ -44,7 +44,7 @@ Any contract that emits events works. A few habits make a game easier to build o
 1. **Emit an event for every state change a player or the UI cares about**, with the player's address as an `indexed` argument so it can be filtered.
 2. **Put ids in the event** (`battleId`, `itemId`) so your backend can de-duplicate and join records.
 3. **Keep events small.** Large numbers arrive as strings in the webhook; keep names and text short.
-4. **Compile for the `paris` EVM version** and deploy with the tool's own gas estimate (see [Contracts and examples](contracts-and-examples.md)).
+4. **Compile** (the examples use the `paris` EVM version; newer ones such as `cancun` work too) and deploy with the tool's own gas estimate (see [Contracts and examples](contracts-and-examples.md)).
 
 Then follow [Tutorial 3: import your own contract](../tutorials/import-your-contract.md) to register the address and ABI.
 

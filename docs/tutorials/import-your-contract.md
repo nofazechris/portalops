@@ -17,7 +17,7 @@ contract Guestbook {
 }
 ```
 
-Compile for the **`paris`** EVM version (no `PUSH0` or newer opcodes). The testnet's EVM is not verified to support later ones.
+Compile for the **`paris`** EVM version, which is what the examples use. The testnet also accepts newer ones (`shanghai`, `cancun`), so your tool's default is fine too.
 
 - **Remix:** Solidity compiler → Advanced configurations → EVM version `paris` → Compile.
 - **Foundry:** `evm_version = "paris"` in `foundry.toml`, then `forge build`.
