@@ -8,13 +8,18 @@ import type { FinalityStatus, NormalizedEvent } from "../shared-types/index.ts";
 /** The part of @polkadot/api-contract's Abi that PortalOps uses. */
 export interface InkAbi {
   decodeEvent(record: unknown): { args: InkCodec[]; event: { identifier: string; args: { name: string }[] } };
+  /** Each event's argument names exactly as the contract declares them (the library camelCases them: `is_origin` would come back as `isOrigin`). */
+  argLabels?: Record<string, string[]>;
 }
-interface InkCodec { toJSON(): unknown; toString(): string; toRawType(): string }
+interface InkCodec { toJSON(): unknown; toString(): string; toRawType(): string; toBigInt?: () => bigint; isNone?: boolean; isSome?: boolean; unwrap?: () => InkCodec }
 
 /** Loads ink! metadata (JSON object or string). Throws if it is not valid ink! metadata. Loaded lazily: polkadot-js is large. */
 export async function loadInkAbi(metadata: unknown): Promise<InkAbi> {
   const { Abi } = await import("@polkadot/api-contract");
-  return new Abi(metadata as Record<string, unknown>) as unknown as InkAbi;
+  const abi = new Abi(metadata as Record<string, unknown>) as unknown as InkAbi;
+  const parsed = (typeof metadata === "string" ? JSON.parse(metadata) : metadata) as { spec?: { events?: { label?: string; args?: { label?: string }[] }[] } } | null;
+  abi.argLabels = Object.fromEntries((parsed?.spec?.events ?? []).filter((e) => typeof e.label === "string").map((e) => [e.label as string, (e.args ?? []).map((a) => String(a.label))]));
+  return abi;
 }
 
 /** Event names a piece of ink! metadata declares, without decoding anything. */
@@ -41,6 +46,11 @@ export function inkEventId(projectId: string, genesisHash: string, blockHash: st
 function plain(c: InkCodec): unknown {
   const raw = c.toRawType();
   if (/^[ui](8|16|32|64|128|256)$/.test(raw)) return c.toString();
+  // Type aliases such as `Balance` (u128) report the alias as their raw type, and the library's JSON for an integer is a number while it is small and a hex
+  // string once it passes 2^53 (about 90 tPOT at 14 decimals): the same field would change type as it grows. Every integer becomes a decimal string.
+  if (typeof c.toBigInt === "function") return c.toBigInt().toString();
+  if (c.isNone === true) return null;
+  if (c.isSome === true && typeof c.unwrap === "function") return plain(c.unwrap());
   const j = c.toJSON();
   return j === undefined ? null : j;
 }
@@ -68,7 +78,9 @@ export function normalizeInkEvent(raw: RawInkEvent, ctx: InkNormalizeContext): N
       // The two shapes of an event record that the library reads (topics on the record, or as the third event field).
       const d = abi.decodeEvent({ event: { data: [raw.contract, bytes, topics] }, topics });
       eventName = d.event.identifier.split("::").pop() ?? d.event.identifier; // the library qualifies it with the module path
-      payload = Object.fromEntries(d.event.args.map((a, i) => [a.name, plain(d.args[i])]));
+      // Keep the names the contract declared (snake_case stays snake_case): a consumer reads the contract's own source, not the library's spelling.
+      const declared = abi.argLabels?.[eventName];
+      payload = Object.fromEntries(d.event.args.map((a, i) => [declared?.[i] ?? a.name, plain(d.args[i])]));
     } catch {
       // Metadata present but this event does not match it: keep the raw bytes, mark undecoded. Never invent a name.
     }

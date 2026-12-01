@@ -90,16 +90,23 @@ export function verifySource(req: VerifyRequest, compile: typeof compileInWorker
 
     const tried: string[] = [];
     let lastErrors: string[] = [];
+    // A "same code" match is kept while the other settings are tried: two EVM versions can produce identical code (a contract without
+    // cancun-only instructions compiles the same for shanghai and cancun), but only the right one also matches the compiler metadata exactly.
+    let bestPartial: Extract<VerifyOutcome, { ok: true }> | null = null;
     for (const a of attempts) {
       const r = await compile({ name: "Contract.sol", source: req.source, evmVersion: a.evmVersion, optimizerRuns: a.optimizerRuns });
       if (!r.ok) { lastErrors = r.errors; if (attempts.length === 1 || attempts === DEFAULT_ATTEMPTS) break; continue; }
       const candidates: CompiledContract[] = req.contractName ? r.contracts.filter((c) => c.name === req.contractName) : r.contracts;
       for (const c of candidates) {
         const match = compareRuntime(onChain, c.runtimeHex, c.immutables);
-        if (match) return { ok: true, match, name: c.name, abi: c.abi, settings: a, compiler: r.version, runtimeBytes: (onChain.length - 2) / 2 };
+        if (!match) continue;
+        const found: Extract<VerifyOutcome, { ok: true }> = { ok: true, match, name: c.name, abi: c.abi, settings: a, compiler: r.version, runtimeBytes: (onChain.length - 2) / 2 };
+        if (match === "full") return found;
+        bestPartial ??= found;
       }
       tried.push(`${a.evmVersion}, optimizer ${a.optimizerRuns === null ? "off" : a.optimizerRuns + " runs"}: ${candidates.map((c) => `${c.name} ${(c.runtimeHex.length - 2) / 2} bytes`).join(", ") || "no contract with code"}`);
     }
+    if (bestPartial) return bestPartial;
     if (lastErrors.length) return { ok: false, reason: "compile_error", message: "The source did not compile.", details: lastErrors.slice(0, 3) };
     return {
       ok: false, reason: "mismatch",

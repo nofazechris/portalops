@@ -65,8 +65,13 @@ The same envelope as any other event (see [Receiving webhooks](webhooks.md)):
 }
 ```
 
-Integers are decimal strings (like the Solidity events), accounts are SS58, byte arrays are hex. `transactionHash` is the extrinsic hash.
+Integers are decimal strings at every size (like the Solidity events), including `Balance` and the other type aliases; accounts are SS58, byte arrays are hex.
+Field names are exactly as the contract declares them, so `order_id` stays `order_id`. `transactionHash` is the extrinsic hash.
 An event the metadata cannot decode is kept raw (`eventName: null`), never given a guessed name.
+
+This is checked against the sample contracts in Portaldot's own ink! documentation (`Probe`, with a snake_case field, and `Ledger`, whose `amount` is a `Balance`):
+see `packages/examples/portaldot-docs/`. ink! 5 events are recognised by their signature topic; the older ink! 4 layout (an event index in front of the data) is not
+supported and has not been tested.
 
 ## Finality and reorganisations
 

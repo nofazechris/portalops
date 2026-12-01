@@ -78,3 +78,20 @@ test("compileInWorker: a compile that outlives its time limit is stopped", async
 });
 
 
+
+test("verifySource: keeps looking for an exact match after a same-code one (identical code under two EVM versions)", async () => {
+  const onChain = "0xaabb" + "111111" + "0003"; // code, then 3 bytes of compiler metadata, then its length
+  const compiled = (hex: string) => ({ ok: true, version: "fake", errors: [] as string[], contracts: [{ name: "C", abi: [], runtimeHex: hex, immutables: [] as [number, number][] }] });
+  const fake = async (req: { evmVersion: string }) =>
+    req.evmVersion === "shanghai" ? compiled("0xaabb" + "222222" + "0003") // same logic, different metadata: a "same code" match
+    : req.evmVersion === "cancun" ? compiled(onChain) // the exact one
+    : compiled("0xdead" + "000000" + "0003");
+  const r = await verifySource({ source: "contract C {}", onChainCode: onChain }, fake as never);
+  assert.equal(r.ok, true);
+  if (r.ok) { assert.equal(r.match, "full"); assert.equal(r.settings.evmVersion, "cancun", "the exact match wins over the earlier same-code one"); }
+
+  const onlyPartial = async (req: { evmVersion: string }) => (req.evmVersion === "shanghai" ? compiled("0xaabb" + "222222" + "0003") : compiled("0xdead" + "000000" + "0003"));
+  const p = await verifySource({ source: "contract C {}", onChainCode: onChain }, onlyPartial as never);
+  assert.equal(p.ok, true);
+  if (p.ok) { assert.equal(p.match, "partial"); assert.equal(p.settings.evmVersion, "shanghai", "with nothing better, the same-code match is still reported"); }
+});
