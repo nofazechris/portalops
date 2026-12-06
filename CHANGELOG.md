@@ -5,6 +5,7 @@ deployed continuously from `main`.
 
 ## Unreleased
 
+- **`npm run network:check`**: a read-only check of any Portaldot network (Solidity, ink! 5, address prefix, token, block time) with a plain verdict and exit code, built from what we found probing mainnet. Field notes section 8 records the result: mainnet (runtime 1002) has no EVM and refuses ink! 5, and V3 is a separate testnet chain, as the Portaldot team confirmed.
 - **Tested against Portaldot's own documentation samples** (`packages/examples/portaldot-docs/`): the EVM quick-start `Counter` (including its `immutable` field) and the ink! `Probe` and `Ledger` contracts. This found and fixed three things:
   ink! event fields keep the contract's own spelling (`is_origin` was returned as `isOrigin`); ink! `Balance` amounts are always decimal strings (the library returned a number while small and a hex string past 2^53, about 90 tPOT); and the contract verifier now prefers an exact match over a same-code one when two EVM versions compile identically (their `cancun` Counter was reported as `shanghai`).
 - **Correction: the testnet accepts newer EVM versions.** The field notes, three guides and two script comments said to compile for `paris` because `PUSH0` was unsupported. That was an untested assumption and it was wrong: `PUSH0`, `MCOPY` and `TSTORE` run, and a contract compiled for `shanghai` or `cancun` deploys (a node estimate succeeded; `PortalPing` is also 16 bytes smaller). The examples stay on `paris`, since the deployed contracts use it and their artifacts must stay identical.

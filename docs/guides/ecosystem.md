@@ -58,7 +58,7 @@ proof that a contract's source is the code that really runs on chain.
 
 We would rather you hear these from us.
 
-- **Testnet only.** Portaldot V3.0 testnet. Nothing here claims mainnet readiness.
+- **Testnet only.** Portaldot V3.0 testnet. Nothing here claims mainnet readiness, and today mainnet could not host our contracts anyway: it has no EVM and an older Contracts module that refuses ink! 5 (see the [field notes](../architecture/network-compatibility.md), section 8). `npm run network:check` tells you in seconds when that changes.
 - **One small instance.** The hosted demo is a single service on a free plan. It is a demonstration, not a production service level.
 - **The Rust (ink!) reader sees recent blocks only** (about the last 240) because the native node's block lookup is limited. Older ink! events need a
   start block inside that window.

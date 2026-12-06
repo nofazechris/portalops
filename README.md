@@ -204,6 +204,7 @@ Open http://localhost:5173. Without an account you get a read-only public explor
 | `npm run typecheck` | TypeScript check |
 | `npm run verify:evidence` | Verifies our on-chain claims against the public testnet RPC (add `-- --live <url>` to check the running service too) |
 | `npm run preflight` | Read-only testnet compatibility probe (writes `docs/architecture/preflight-report.json`) |
+| `npm run network:check` | Read-only: can PortalOps run on a given Portaldot network (Solidity, ink! 5, address prefix, block time)? Pass `-- <native ws> [<evm rpc>]`; exits 2 when there is nothing to watch |
 | `npm run pipeline:test` | Real testnet logs → delivery → forced failure → retries → replay (local receiver) |
 | `npm run examples:build` | Recompile the example contracts into `packages/examples/generated.json` |
 | `npm run contract:deploy` / `contract:interact` | Deploy and exercise a demo contract (dry run unless `-- --send`; needs a funded key in `.env`) |
@@ -257,6 +258,7 @@ link are checked by tests, so they cannot silently drift from the code.
 - **Native (ink!) decoding of a live contract** of ours is not shown yet: it needs a funded native account to deploy `contracts/ink/portal_ping_ink`.
   The reader, finality and reorg handling are verified against the live chain and real metadata, as above.
 - **Not deployed by us:** the Token, Bounty and Arena examples.
+- **Testnet only, and mainnet cannot host what we watch yet.** Mainnet runs an older runtime with no EVM and a Contracts module that refuses ink! 5 contracts; V3 is a separate testnet chain ([field notes, section 8](docs/architecture/network-compatibility.md)). `npm run network:check` re-checks any network in seconds.
 - **Roadmap, not product:** one-step deploy-and-watch, events as triggers for an agent loop, an agent audit trail, and security alert rules. Today an agent (Claude) can register contracts, create webhooks, read events, replay and diagnose; deploying is a command you run yourself, on purpose, so no agent ever holds your keys.
 - Webhooks are at-least-once; PortalOps makes duplicates harmless (stable event ids) rather than pretending exactly-once is possible over HTTP.
 

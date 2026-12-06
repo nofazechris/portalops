@@ -83,6 +83,34 @@ signals, and uses a 12-block depth only for the weaker `confirmed` label. See [C
 - `eth_gasPrice` of about 30,000 wei with a priority fee of 0 looks odd next to the very large gas figures; treat prices as testnet-only.
 - `debug_traceTransaction` is recognised by the node (it answers "No Ethereum extrinsic found" for an unknown hash); we did not rely on it.
 
+## 8. Mainnet is a different, older chain today
+
+Read from the chains themselves on 2026-12-04 (read-only), and confirmed by the Portaldot team on 2026-12-06:
+
+| | Mainnet (`wss://mainnet.portaldot.io`) | V3 testnet |
+|---|---|---|
+| Runtime | `portaldot` 1002, node 2.0.0 | `portaldot-v3` 3002, node 3.0.0 |
+| Genesis | `0x83b5212c…` | `0xd4f9acbc…` (a separate chain) |
+| Solidity / EVM | **No** (no Revive, EVM or Ethereum pallet; no `eth_*` methods) | Yes, chain id 420420777 |
+| Contracts module | **Old, rent-based** (metadata v13; `claimSurcharge`, a single-number gas limit, no `uploadCode`, at most 2 topics per event) | Current (storage deposits, weight v2, 4 topics) |
+| Contracts on chain | 0 | 14 |
+| ink! 5 contract (`Probe`, dry run) | **Refused** (a minimal old-style module was accepted in the same test) | Accepted |
+| Block time, finality lag | 60 s, 2 blocks | 6 s, 2 blocks |
+| Token, address prefix | POT, 14 decimals, 42 | tPOT, 14 decimals, 42 |
+
+So everything here, and everything in Portaldot's developer documentation, applies to the V3 **testnet** only. PortalOps is testnet software until V3 reaches mainnet.
+There is no public mainnet EVM address or chain id because there is no EVM there yet.
+
+To check any network yourself, read-only, in a few seconds:
+
+```
+npm run network:check -- wss://mainnet.portaldot.io
+npm run network:check -- <native ws url> <evm rpc url>
+```
+
+It reports whether the node can run Solidity and ink! 5 contracts, the address prefix, token and block time, and exits with code 2 when PortalOps would have nothing to watch.
+We have not tested whether a V3 mainnet will be an upgrade of this chain or a new one; the team has not said.
+
 ## Evidence this page is based on
 
 - Raw read-only report from the preflight script: [`preflight-report.json`](preflight-report.json) (first run 2026-10-19).
