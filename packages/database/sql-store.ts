@@ -362,12 +362,12 @@ export class SqlStore {
   }
 
   // -------------------------------------------------------------------- users
-  async createUser(email: string, passwordHash: string, opts: { verified?: boolean; githubId?: string; githubLogin?: string } = {}): Promise<{ id: string; email: string; createdAt: string } | null> {
+  async createUser(email: string, passwordHash: string, opts: { verified?: boolean; githubId?: string; githubLogin?: string; walletAddress?: string } = {}): Promise<{ id: string; email: string; createdAt: string } | null> {
     const id = uid("usr_", 20);
     const createdAt = new Date().toISOString();
     const r = await this.run(
-      this.ignore("INSERT OR IGNORE INTO users (id, email, password_hash, created_at, email_verified_at, github_id, github_login) VALUES (?, ?, ?, ?, ?, ?, ?)"),
-      [id, email.toLowerCase(), passwordHash, createdAt, opts.verified ? createdAt : null, opts.githubId ?? null, opts.githubLogin ?? null],
+      this.ignore("INSERT OR IGNORE INTO users (id, email, password_hash, created_at, email_verified_at, github_id, github_login, wallet_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"),
+      [id, email.toLowerCase(), passwordHash, createdAt, opts.verified ? createdAt : null, opts.githubId ?? null, opts.githubLogin ?? null, opts.walletAddress ?? null],
     );
     return r.changes === 1 ? { id, email: email.toLowerCase(), createdAt } : null;
   }
@@ -376,8 +376,20 @@ export class SqlStore {
     return {
       id: r.id as string, email: r.email as string, passwordHash: r.password_hash as string, createdAt: r.created_at as string,
       emailVerifiedAt: (r.email_verified_at as string | null) ?? null, githubId: (r.github_id as string | null) ?? null, githubLogin: (r.github_login as string | null) ?? null,
+      walletAddress: (r.wallet_address as string | null) ?? null,
       totpEnabledAt: (r.totp_enabled_at as string | null) ?? null,
     };
+  }
+
+  async getUserByWallet(address: string): Promise<UserRecord | null> {
+    const r = await this.get("SELECT * FROM users WHERE wallet_address = ?", [address]);
+    return r ? this.userRow(r) : null;
+  }
+
+  /** Links (or, with null, unlinks) a wallet. False when another account already holds that address. */
+  async setWallet(userId: string, address: string | null): Promise<boolean> {
+    if (address === null) return (await this.run("UPDATE users SET wallet_address = NULL WHERE id = ?", [userId])).changes === 1;
+    return (await this.run("UPDATE users SET wallet_address = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users other WHERE other.wallet_address = ? AND other.id <> ?)", [address, userId, address, userId])).changes === 1;
   }
 
   async getUserByEmail(email: string): Promise<UserRecord | null> {

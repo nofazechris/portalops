@@ -61,6 +61,10 @@ export class SqliteDriver extends Ops implements SqlDriver {
     }
     this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_github ON users (github_id) WHERE github_id IS NOT NULL");
 
+    // Sign-in with a Portaldot wallet.
+    if (!ucols.includes("wallet_address")) this.db.exec("ALTER TABLE users ADD COLUMN wallet_address TEXT");
+    this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_wallet ON users (wallet_address) WHERE wallet_address IS NOT NULL");
+
     // API keys gained an optional expiry. Keys that already exist never expire (they were issued under the old rules).
     const kcols = (this.db.prepare("PRAGMA table_info(api_keys)").all() as Row[]).map((c) => c.name as string);
     if (!kcols.includes("expires_at")) this.db.exec("ALTER TABLE api_keys ADD COLUMN expires_at TEXT");

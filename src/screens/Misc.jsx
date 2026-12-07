@@ -4,6 +4,7 @@ import { shortHash, timeAgo, useApi, useSession } from "../state.jsx";
 import { ConfirmDialog, CopyButton, Empty, ErrorBox, Field, Loading, Modal, NeedsProject, PageHead, ReadOnlyNote, deliveryLabel, fieldErrors } from "../ui.jsx";
 import { apiEndpoints, sdkSnippet, signatureSnippet } from "../data.js";
 import { ADDRESS_HELP, ContractSource, buildContractBody } from "../ContractSource.jsx";
+import WalletFlow from "../WalletFlow.jsx";
 
 // ------------------------------------------------------------------ Logs
 const LEVEL_COLOR = { info: "var(--fg-3)", warn: "var(--amber)", error: "var(--red)" };
@@ -256,6 +257,37 @@ export function ApiSdk() {
 }
 
 
+/** The Portaldot wallet that can sign this account in. */
+function WalletPanel() {
+  const { user, refreshUser } = useSession();
+  const [msg, setMsg] = useState(null);
+  if (!user) return null;
+  const onlyWayIn = !!user.walletAddress && !user.hasPassword && !user.githubLinked;
+  async function unlink() {
+    setMsg(null);
+    try { await api.walletUnlink(); await refreshUser(); setMsg({ ok: true, text: "Wallet removed." }); }
+    catch (e) { setMsg({ ok: false, text: e.message }); }
+  }
+  return (
+    <div className="card" style={{ marginTop: 14, maxWidth: 560 }}>
+      <h2 className="h2 sm">Portaldot wallet</h2>
+      {user.walletAddress ? (
+        <>
+          <div className="mono" style={{ fontSize: 12.5, marginTop: 10, wordBreak: "break-all" }}>{user.walletAddress} <CopyButton text={user.walletAddress} /></div>
+          <div style={{ fontSize: 12.5, color: "var(--dim)", marginTop: 8, lineHeight: 1.5 }}>{onlyWayIn ? "This wallet is how you sign in, so it cannot be removed." : "You can sign in by signing a message with this wallet. No transaction, no fee."}</div>
+          {!onlyWayIn && <button type="button" className="btn secondary small" style={{ marginTop: 12 }} onClick={unlink}>Remove wallet</button>}
+        </>
+      ) : (
+        <>
+          <div style={{ fontSize: 12.5, color: "var(--dim)", margin: "8px 0 12px", lineHeight: 1.5 }}>Link a wallet to sign in without your password. You sign a short message: no transaction, no fee.</div>
+          <WalletFlow purpose="link" label="Link Portaldot Wallet" onProof={async (proof) => { await api.walletLink(proof); await refreshUser(); setMsg({ ok: true, text: "Wallet linked." }); }} />
+        </>
+      )}
+      {msg && <div className={"banner " + (msg.ok ? "ok" : "error")} style={{ marginTop: 12, marginBottom: 0 }}>{msg.text}</div>}
+    </div>
+  );
+}
+
 /** Two-factor sign-in: turn on with an authenticator app, keep recovery codes, turn off. */
 function TwoFactorPanel() {
   const { user, refreshUser } = useSession();
@@ -438,6 +470,7 @@ export function Settings() {
         <button className="btn secondary small" style={{ marginTop: 12 }} disabled={testing} onClick={testNet}>{testing ? "Testing…" : "Test connection"}</button>
       </div>
       <ApiKeysPanel projectId={project.id} />
+      <WalletPanel />
       <TwoFactorPanel />
       <div className="panel" style={{ marginTop: 14, maxWidth: 560 }}>
         <h2 className="h2 sm" style={{ marginBottom: 8 }}>Audit log</h2>

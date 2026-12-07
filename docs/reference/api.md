@@ -139,6 +139,18 @@ If the account has two-factor sign-in on, a correct password does **not** start 
 ### POST /api/v1/auth/mfa/disable
 **Session.** Body `{ "code", "password" }`: turns two-factor off after checking both the current password (accounts without a password, created through GitHub, skip it) and a code. `{ enabled: false }`.
 
+### POST /api/v1/auth/wallet/challenge
+**Public** (a session is required for `purpose: "link"`). Body `{ address, purpose?: "signin" | "link" }`: `address` is a Portaldot (SS58) address. Returns `{ message, token, expiresAt }`: the exact words the wallet should sign, and a value the server needs back to know it wrote them. The message names this site, the purpose and the address, expires after five minutes and works once. Rate limited per IP. `422` for an address that is not a Substrate address (including `0x` ones).
+
+### POST /api/v1/auth/wallet/signin
+**Public.** Body `{ address, message, token, signature }`, where `signature` is the wallet's signature over `message` (sr25519, ed25519 or ecdsa; the `<Bytes>` wrapping that extensions add is accepted). Sets the session cookie and returns `{ user }`; the first sign-in with an address creates an account with no email (`201`). An account with two-factor on returns `{ mfaRequired: true, challenge }` instead. Errors: `401 invalid_signature`, `401 invalid_challenge` (not written by this server, or for another site, purpose or address), `401 challenge_expired`, `401 challenge_used`, `429 rate_limited`. No transaction is sent and no funds move.
+
+### POST /api/v1/auth/wallet/link
+**Session.** The same body, with a challenge requested as `purpose: "link"`. Lets this wallet sign the account in. `409 wallet_taken` if another account already uses that address.
+
+### POST /api/v1/auth/wallet/unlink
+**Session.** Removes the linked wallet. `409 only_sign_in_method` when the account has no password and no GitHub link, so it can never be locked out.
+
 ### POST /api/v1/auth/logout
 Revokes the session and clears the cookie. `{ "ok": true }`.
 

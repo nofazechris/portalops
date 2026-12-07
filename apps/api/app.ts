@@ -22,6 +22,7 @@ import { verifyEventAgainstChain } from "../../packages/event-engine/chain-check
 import { normalizeEvmLog } from "../../packages/event-engine/normalize.ts";
 import { inkEventNames, loadInkAbi, looksLikeInkMetadata } from "../../packages/event-engine/ink.ts";
 import { hashRecoveryCode, newRecoveryCodes, newTotpSecret, otpauthUri, verifyTotp } from "./totp.ts";
+import { checkChallenge, isPlaceholderEmail, issueChallenge, verifyWalletSignature, walletPlaceholderEmail, type WalletPurpose } from "./wallet-auth.ts";
 
 export interface NetworkCheck {
   chainIdVerified: boolean;
@@ -114,7 +115,7 @@ const retryPolicyInput = z
   .partial();
 
 const schemas = {
-  signup: z.object({ email: z.string().trim().toLowerCase().email().max(254), password: z.string().min(12, "At least 12 characters.").max(200) }),
+  signup: z.object({ email: z.string().trim().toLowerCase().email().max(254).refine((e) => !e.endsWith("@wallet.portalops.invalid"), "That address is reserved."), password: z.string().min(12, "At least 12 characters.").max(200) }),
   login: z.object({ email: z.string().trim().toLowerCase().email().max(254), password: z.string().min(1).max(200) }),
   mfaCode: z.object({ code: z.string().trim().min(6).max(24) }),
   mfaLogin: z.object({ challenge: z.string().min(20).max(100), code: z.string().trim().min(6).max(24) }),
@@ -543,7 +544,7 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
   const sleep = (ms: number) => new Promise<void>((r) => { const t = setTimeout(r, ms); t.unref(); });
 
   /** What the browser is told about an account: never the hash. */
-  const userView = (u: UserRecord) => ({ id: u.id, email: u.email, mfaEnabled: u.totpEnabledAt !== null, emailVerified: u.emailVerifiedAt !== null, githubLinked: u.githubId !== null, githubLogin: u.githubLogin, hasPassword: u.passwordHash !== NO_PASSWORD });
+  const userView = (u: UserRecord) => ({ id: u.id, email: isPlaceholderEmail(u.email) ? null : u.email, walletAddress: u.walletAddress, mfaEnabled: u.totpEnabledAt !== null, emailVerified: u.emailVerifiedAt !== null, githubLinked: u.githubId !== null, githubLogin: u.githubLogin, hasPassword: u.passwordHash !== NO_PASSWORD });
   const newToken = () => randomBytes(32).toString("base64url");
 
   /** Creates a single-use link token and emails it. Returns whether the provider accepted the message. */
@@ -638,7 +639,7 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
     const user = (await store.getUser(userId))!;
     const secret = newTotpSecret();
     if (!await store.setTotpSecret(userId, encryptSecret(secret, config.encryptionKey))) throw new ApiError(409, "mfa_already_enabled", "Two-factor sign-in is already on. Turn it off first to set it up again.");
-    return { secret, otpauthUri: otpauthUri(user.email, secret) }; // shown once, to be added to an authenticator app
+    return { secret, otpauthUri: otpauthUri(isPlaceholderEmail(user.email) ? user.walletAddress ?? user.id : user.email, secret) }; // shown once, to be added to an authenticator app
   });
 
   router.add("POST", "/api/v1/auth/mfa/enable", async (ctx) => {
@@ -679,6 +680,90 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
     await store.disableTotp(userId);
     await store.audit("auth.mfa_disabled", userId, null);
     return { enabled: false };
+  });
+
+  // ---- sign in with a Portaldot wallet (see wallet-auth.ts). The wallet signs a message; nothing is sent to the chain.
+  const walletKey = createHash("sha256").update("wallet-auth\0").update(config.encryptionKey).digest();
+  const walletAddressInput = z.string().trim().min(40).max(60);
+  const walletSchemas = {
+    challenge: z.object({ address: walletAddressInput, purpose: z.enum(["signin", "link"]).default("signin") }),
+    proof: z.object({ address: walletAddressInput, message: z.string().min(40).max(1_000), token: z.string().min(20).max(100), signature: z.string().regex(/^0x[0-9a-fA-F]{128,132}$/, "Not a wallet signature.") }),
+  };
+  /** The site the visitor is on. The dispatcher has already refused browser requests from other sites. */
+  const siteOf = (ctx: Ctx) => String(ctx.req.headers.origin ?? config.publicUrl ?? `http://${ctx.req.headers.host}`);
+  async function walletThrottle(ctx: Ctx) {
+    const wait = await authLimiter.hit("wallet:" + ctx.ip);
+    if (wait) throw new ApiError(429, "rate_limited", `Too many attempts. Try again in ${wait}s.`);
+  }
+  async function canonicalWallet(address: string): Promise<string> {
+    const ss58 = await canonicalSs58(address);
+    if (!ss58 || !ss58.startsWith("5")) throw new ApiError(422, "validation_failed", "The request is not valid.", [{ path: "address", message: "Must be a Portaldot wallet address (it starts with 5)." }]);
+    return ss58;
+  }
+  /** Checks a signed challenge and uses it up. Returns the canonical address it proves. */
+  async function proveWallet(ctx: Ctx, purpose: WalletPurpose, account: string | null): Promise<string> {
+    const body = parse(walletSchemas.proof, ctx.body);
+    const address = await canonicalWallet(body.address);
+    const checked = checkChallenge(walletKey, { message: body.message, token: body.token, purpose, address, origin: siteOf(ctx), account, now: now() });
+    if (!checked.ok) throw new ApiError(401, checked.problem === "expired" ? "challenge_expired" : "invalid_challenge", checked.problem === "expired" ? "That request expired. Connect your wallet again." : "That signature does not match a request from this site. Connect your wallet again.");
+    if (!await verifyWalletSignature(body.message, body.signature, address)) throw new ApiError(401, "invalid_signature", "The signature does not match that wallet address.");
+    // single use: the first presentation of a nonce counts one, any later one is refused (shared across instances through the database)
+    const used = await store.hitRateLimit("walletnonce:" + checked.challenge.nonce, 10 * 60_000, now().getTime());
+    if (used.hits > 1) throw new ApiError(401, "challenge_used", "That signature was already used. Connect your wallet again.");
+    return address;
+  }
+
+  router.add("POST", "/api/v1/auth/wallet/challenge", async (ctx) => {
+    await walletThrottle(ctx);
+    const body = parse(walletSchemas.challenge, ctx.body);
+    if (body.purpose === "link" && !ctx.userId) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
+    const address = await canonicalWallet(body.address);
+    return issueChallenge(walletKey, { purpose: body.purpose, address, origin: siteOf(ctx), account: body.purpose === "link" ? ctx.userId : null, now: now() });
+  }, "optional");
+
+  router.add("POST", "/api/v1/auth/wallet/signin", async (ctx) => {
+    await walletThrottle(ctx);
+    const address = await proveWallet(ctx, "signin", null);
+    let user = await store.getUserByWallet(address);
+    let created = false;
+    if (!user) {
+      const made = await store.createUser(walletPlaceholderEmail(), NO_PASSWORD, { walletAddress: address });
+      user = made ? await store.getUser(made.id) : await store.getUserByWallet(address); // two first sign-ins at once: one creates, the other finds it
+      if (!user) throw new ApiError(500, "internal_error", "The account could not be created. Try again.");
+      created = !!made;
+      if (created) await store.audit("auth.signup_wallet", user.id, null, { address });
+    }
+    if (user.totpEnabledAt) {
+      const challenge = newToken();
+      await store.createAuthToken(user.id, "mfa_login", hashToken(challenge), new Date(now().getTime() + MFA_CHALLENGE_TTL_MS), now());
+      await store.audit("auth.login_mfa_required", user.id, null);
+      return { mfaRequired: true, challenge };
+    }
+    await store.audit("auth.login_wallet", user.id, null);
+    return await startSession(ctx, user.id, userView(user), created ? 201 : 200);
+  }, "none");
+
+  router.add("POST", "/api/v1/auth/wallet/link", async (ctx) => {
+    sessionOnly(ctx);
+    const userId = requireUser(ctx);
+    await walletThrottle(ctx);
+    const address = await proveWallet(ctx, "link", userId);
+    const owner = await store.getUserByWallet(address);
+    if (owner && owner.id !== userId) throw new ApiError(409, "wallet_taken", "That wallet is already linked to another account.");
+    if (!await store.setWallet(userId, address)) throw new ApiError(409, "wallet_taken", "That wallet is already linked to another account.");
+    await store.audit("auth.wallet_linked", userId, null, { address });
+    return { user: userView((await store.getUser(userId))!) };
+  });
+
+  router.add("POST", "/api/v1/auth/wallet/unlink", async (ctx) => {
+    sessionOnly(ctx);
+    const userId = requireUser(ctx);
+    const user = (await store.getUser(userId))!;
+    // never remove the only way in
+    if (user.passwordHash === NO_PASSWORD && !user.githubId) throw new ApiError(409, "only_sign_in_method", "This wallet is the only way into the account, so it cannot be removed.");
+    await store.setWallet(userId, null);
+    await store.audit("auth.wallet_unlinked", userId, null);
+    return { user: userView((await store.getUser(userId))!) };
   });
 
   async function startSession(ctx: Ctx, userId: string, user: ReturnType<typeof userView>, status: number) {

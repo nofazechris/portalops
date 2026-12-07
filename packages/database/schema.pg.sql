@@ -34,6 +34,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled_at TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_codes TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS wallet_address TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_wallet ON users (wallet_address) WHERE wallet_address IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS users_github ON users (github_id) WHERE github_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS auth_tokens (

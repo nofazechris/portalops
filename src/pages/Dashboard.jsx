@@ -73,7 +73,7 @@ function NewProjectModal({ onClose, onCreated, isFirst }) {
 function VerifyBanner({ user, refreshUser }) {
   const [hidden, setHidden] = useState(false);
   const [state, setState] = useState({ busy: false, msg: null });
-  if (!user || user.emailVerified !== false || hidden) return null;
+  if (!user || !user.email || user.emailVerified !== false || hidden) return null; // wallet accounts have no email to confirm
   async function resend() {
     setState({ busy: true, msg: null });
     try { const r = await api.resendVerification(); setState({ busy: false, msg: r.alreadyVerified ? { tone: "ok", text: "Already confirmed." } : { tone: "ok", text: `Sent. Check ${user.email} (and spam).` } }); if (r.alreadyVerified) refreshUser(); }
@@ -167,7 +167,7 @@ export default function Dashboard() {
   const { screen, params } = view;
   const activeId = screen === "eventDetail" ? "events" : screen === "webhookDetail" ? "webhooks" : screen;
   const [dot, connLabel] = CONN[net.data?.connection] ?? ["grey", net.loading ? "Checking…" : "Unknown"];
-  const initial = (user?.email ?? "?")[0].toUpperCase();
+  const initial = (user?.email ?? user?.walletAddress ?? "?")[0].toUpperCase();
 
   return (
     <div className={"shell" + (collapsed ? " collapsed" : "")}>
@@ -241,7 +241,7 @@ export default function Dashboard() {
                 <button className="avatar" style={{ cursor: "pointer" }} onClick={() => setMenu(menu === "user" ? null : "user")} aria-label="Account menu">{initial}</button>
                 {menu === "user" && (
                   <div className="dropdown" style={{ left: "auto", right: 0 }} role="menu">
-                    <div style={{ padding: "8px 10px", fontSize: 12.5, color: "var(--muted)" }}>{user.email}</div>
+                    <div style={{ padding: "8px 10px", fontSize: 12.5, color: "var(--muted)" }}>{user.email ?? `${user.walletAddress.slice(0, 8)}…${user.walletAddress.slice(-6)}`}</div>
                     <div className="sep" />
                     <button className="item" onClick={async () => { await logout(); navigate("/"); }}>Sign out</button>
                   </div>

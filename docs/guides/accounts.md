@@ -36,6 +36,33 @@ Add a second step to password sign-in with an authenticator app (Google Authenti
 Lost your phone? Use a recovery code instead of the 6-digit code; each works once. **New recovery codes** (in Settings) replaces the whole set, and **Turn off** needs your password and a current code.
 Accounts that sign in with GitHub are not asked for a code by PortalOps: GitHub enforces whatever two-factor you have set there.
 
+## Sign in with a Portaldot wallet
+
+On the sign-in page choose **Continue with Portaldot Wallet**. The [Portaldot Extension](https://chromewebstore.google.com/detail/portaldot-extension/cpdecangbhmfijmlmjglfcocfpaojceo)
+(or another Substrate wallet that works in web pages) asks you to allow PortalOps, then to sign a short message. That is the whole sign-in: no password, no transaction,
+no fee, and PortalOps never sees your key. The first time, it creates an account for that address.
+
+The message looks like this, and your wallet shows it before you sign:
+
+```
+Sign in to PortalOps with this wallet.
+
+Address: 5F…
+Site: https://portalops.onrender.com
+Nonce: 4f1c…
+Expires: 2026-12-08T10:05:00.000Z
+
+Signing is free. It sends no transaction and moves no funds.
+```
+
+Check the **Site** line: a message for another site is refused here, and you should refuse to sign it elsewhere. Each message works once and expires after five minutes.
+Two-factor sign-in still applies if you turn it on. Already have an account? Link the wallet in **Settings → Portaldot wallet**; you can remove it again as long as the
+account has another way in (a password or GitHub).
+
+Two limits to know. A wallet-only account has no email address, so there is no password reset: if you lose the wallet and have no other sign-in method, the account cannot be
+recovered. And this has been tested against the standard wallet-extension interface with real signatures, not yet against every wallet, including Portaldot's own on a
+live site.
+
 ## GitHub sign-in
 
 ### Turn it on (one time, about 3 minutes)

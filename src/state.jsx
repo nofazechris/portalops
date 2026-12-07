@@ -96,6 +96,11 @@ export function SessionProvider({ children }) {
         if (r.mfaRequired) return { mfaRequired: true, challenge: r.challenge }; // second step: ask for the authenticator code
         setUser(r.user); await refreshProjects(); return r.user;
       },
+      async walletSignIn(proof) {
+        const r = await api.walletSignIn(proof);
+        if (r.mfaRequired) return r;
+        setUser(r.user); await refreshProjects(); return r.user;
+      },
       async loginMfa(challenge, code) { const r = await api.loginMfa(challenge, code); setUser(r.user); await refreshProjects(); return r.user; },
       async signup(email, password) { const r = await api.signup(email, password); setUser(r.user); setProjects([]); setProjectIdState(null); return r.user; },
       async logout() { await api.logout().catch(() => {}); setUser(null); setProjects([]); setProjectId(null); },

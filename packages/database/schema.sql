@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
   email_verified_at TEXT,                       -- set when the user proves they own the address (email link, password reset, or GitHub)
   github_id      TEXT,                          -- GitHub's numeric user id (stable, unlike the login)
   github_login   TEXT,
+  wallet_address TEXT,                          -- a Portaldot (SS58, prefix 42) address that may sign this account in; unique when set
   totp_secret     TEXT,                         -- AES-256-GCM envelope of the base32 shared secret (set when two-factor setup begins)
   totp_enabled_at TEXT,                         -- set once the user has proved their authenticator works; NULL = two-factor is off
   totp_last_step  INTEGER,                      -- the last 30-second step accepted, so a code cannot be used twice

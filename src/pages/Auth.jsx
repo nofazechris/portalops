@@ -6,6 +6,7 @@ import { Alert } from "../ui.jsx";
 import PasswordField from "./PasswordField.jsx";
 import { assessPassword, emailProblem } from "./password.js";
 import "./pages.css";
+import WalletFlow from "../WalletFlow.jsx";
 
 /** What the URL fragment asks for. Tokens from email links live in the fragment so they never reach a server log or a Referer header. */
 function parseHash() {
@@ -71,7 +72,7 @@ function MfaStep({ challenge, loginMfa, back }) {
 
 /** Email + password sign-in and sign-up, with GitHub. */
 function CredentialsForm({ mode, choose, providers, initialAlert }) {
-  const { login, loginMfa, signup } = useSession();
+  const { login, loginMfa, signup, walletSignIn } = useSession();
   const signupMode = mode === "signup";
   const [challenge, setChallenge] = useState(null); // set when the password was right but a second factor is needed
   const [email, setEmail] = useState("");
@@ -134,14 +135,17 @@ function CredentialsForm({ mode, choose, providers, initialAlert }) {
       <h1 style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em", margin: 0 }}>{signupMode ? "Create your account" : "Welcome back"}</h1>
       <p style={{ fontSize: 14, color: "var(--muted)", margin: "7px 0 0" }}>{signupMode ? "Start building on Portaldot in minutes." : "Sign in to your PortalOps workspace."}</p>
 
-      {providers?.github && (
-        <>
-          <a className="auth-github" href="/api/v1/auth/github/start" style={{ marginTop: 24 }}><GithubMark />Continue with GitHub</a>
-          <div className="auth-or"><span>or use email</span></div>
-        </>
-      )}
+      <div style={{ marginTop: 24 }}>
+        <WalletFlow label="Continue with Portaldot Wallet" onProof={async (proof) => {
+          const r = await walletSignIn(proof);
+          if (r?.mfaRequired) { setChallenge(r.challenge); return; }
+          navigate("/app");
+        }} />
+      </div>
+      {providers?.github && <a className="auth-github" href="/api/v1/auth/github/start" style={{ marginTop: 10 }}><GithubMark />Continue with GitHub</a>}
+      <div className="auth-or"><span>or use email</span></div>
 
-      <div className="stack" style={{ gap: 16, marginTop: providers?.github ? 0 : 26 }}>
+      <div className="stack" style={{ gap: 16 }}>
         <div>
           <label className="field-label" style={{ display: "block", marginBottom: 7 }} htmlFor="email">Email</label>
           <input

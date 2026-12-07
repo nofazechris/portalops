@@ -1,0 +1,14 @@
+/* Portaldot wallet connect button */
+.wf { display: flex; flex-direction: column; gap: 8px; }
+.wf-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 12px 16px; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; background: #121016; border: 1px solid #2a2740; color: var(--fg, #f5f3ee); }
+.wf-btn:hover:not(:disabled) { border-color: var(--accent, #b9a7ff); }
+.wf-btn:disabled { opacity: 0.65; cursor: wait; }
+.wf-mark { width: 16px; height: 16px; border-radius: 5px; background: linear-gradient(140deg, #b9a7ff, #6f5fb0); position: relative; flex: none; }
+.wf-mark::after { content: ""; position: absolute; inset: 5px; border-radius: 2px; background: #080808; }
+.wf-accounts { display: flex; flex-direction: column; gap: 6px; }
+.wf-account { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 9px; background: #0d0d10; border: 1px solid #1f1f28; color: var(--fg-2, #c9c4bb); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.wf-account:hover { border-color: var(--accent, #b9a7ff); }
+.wf-account code { font-family: var(--mono, monospace); font-size: 12px; color: var(--dim, #6f6c66); }
+.wf-note { font-size: 12.5px; color: var(--muted, #8d8980); line-height: 1.5; }
+.wf-note a { color: var(--accent, #b9a7ff); }
+.wf-error { font-size: 13px; line-height: 1.5; padding: 10px 12px; border-radius: 9px; background: #160f10; border: 1px solid #3a1f22; color: #f4c7c5; }

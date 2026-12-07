@@ -5,6 +5,7 @@ deployed continuously from `main`.
 
 ## Unreleased
 
+- **Sign in with a Portaldot wallet.** Connect a Substrate wallet extension and sign a one-time message: no password, no transaction, no fee. The message names the site, purpose and address, expires in five minutes and works once; two-factor and rate limits still apply. Existing accounts can link and remove a wallet in Settings. Uses the standard wallet-extension interface with no new dependency.
 - **Correction on mainnet:** there is a third chain, `PortaldotV3 Live` (`wss://live-v3-node.portaldot.dev`, EVM chain id 780780777), found in Portaldot's own explorer configuration. The earlier note only covered the original mainnet. No public EVM RPC was found for it.
 - **`npm run network:check`**: a read-only check of any Portaldot network (Solidity, ink! 5, address prefix, token, block time) with a plain verdict and exit code, built from what we found probing mainnet. Field notes section 8 records the result: mainnet (runtime 1002) has no EVM and refuses ink! 5, and V3 is a separate testnet chain, as the Portaldot team confirmed.
 - **Tested against Portaldot's own documentation samples** (`packages/examples/portaldot-docs/`): the EVM quick-start `Counter` (including its `immutable` field) and the ink! `Probe` and `Ledger` contracts. This found and fixed three things:

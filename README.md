@@ -116,7 +116,7 @@ They are stored undecoded because that contract's metadata is not ours; decoding
 7. **Verify**: any EVM event can be checked against the chain itself. The check runs in your browser against the public RPC (transaction, status, block hash, contract, topics, data), so you do not have to trust PortalOps.
 
 Around it: a public read-only explorer, a no-signup playground, a **verified contract registry** (submit Solidity source; it is compiled and proven to equal the code on chain, then everyone gets the ABI, named events and live activity), **Arena Lab** (graded coding challenges plus a delivery simulator built on the same
-retry rules), accounts with email verification, GitHub sign-in and two-factor sign-in, project API keys that expire, a documentation site and tutorials.
+retry rules), accounts with email verification, **sign-in with a Portaldot wallet** (a signed message: no password, no transaction), GitHub sign-in and two-factor sign-in, project API keys that expire, a documentation site and tutorials.
 
 ## How it fits together
 
