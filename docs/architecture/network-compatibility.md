@@ -83,7 +83,7 @@ signals, and uses a 12-block depth only for the weaker `confirmed` label. See [C
 - `eth_gasPrice` of about 30,000 wei with a priority fee of 0 looks odd next to the very large gas figures; treat prices as testnet-only.
 - `debug_traceTransaction` is recognised by the node (it answers "No Ethereum extrinsic found" for an unknown hash); we did not rely on it.
 
-## 8. Mainnet is a different, older chain today
+## 8. The three Portaldot chains: testnet, the original mainnet, and V3 Live
 
 Read from the chains themselves on 2026-12-04 (read-only), and confirmed by the Portaldot team on 2026-12-06:
 
@@ -98,8 +98,19 @@ Read from the chains themselves on 2026-12-04 (read-only), and confirmed by the 
 | Block time, finality lag | 60 s, 2 blocks | 6 s, 2 blocks |
 | Token, address prefix | POT, 14 decimals, 42 | tPOT, 14 decimals, 42 |
 
-So everything here, and everything in Portaldot's developer documentation, applies to the V3 **testnet** only. PortalOps is testnet software until V3 reaches mainnet.
-There is no public mainnet EVM address or chain id because there is no EVM there yet.
+So the original mainnet cannot host what PortalOps watches. There is also a **third chain**, which we found on 2026-12-07 in the configuration of Portaldot's own explorer
+(`scanner-live-v3.portaldot.dev`), and had missed earlier:
+
+| | V3 Live (`wss://live-v3-node.portaldot.dev`) |
+|---|---|
+| Chain, runtime | `PortaldotV3 Live`, `portaldot-v3` 3001, genesis `0x6e7f1f24…`, 6 s blocks, token POT |
+| Solidity / EVM | The `revive` pallet is present, `allowEVMBytecode` is true and the chain's EVM id is **780780777** |
+| Contracts module | Current: `uploadCode`, storage deposits (0.06 POT per byte), ink! 5 |
+| Public EVM JSON-RPC | **None found.** The node answers `eth_*` with "Method not found", and no EVM adapter address is published |
+
+What this does and does not mean: PortalOps' native (ink!) reader could follow V3 Live today. Its Solidity side needs an EVM JSON-RPC, which we have not found for
+that chain. We have **not** deployed or run anything on it, and Portaldot has not told us whether V3 Live is the network it calls mainnet.
+Everything else on this page, and in Portaldot's developer documentation, describes the V3 **testnet**.
 
 To check any network yourself, read-only, in a few seconds:
 
@@ -109,7 +120,7 @@ npm run network:check -- <native ws url> <evm rpc url>
 ```
 
 It reports whether the node can run Solidity and ink! 5 contracts, the address prefix, token and block time, and exits with code 2 when PortalOps would have nothing to watch.
-We have not tested whether a V3 mainnet will be an upgrade of this chain or a new one; the team has not said.
+We do not know whether V3 Live is meant to replace the original mainnet; the team has not said.
 
 ## Evidence this page is based on
 

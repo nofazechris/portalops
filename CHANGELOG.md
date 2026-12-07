@@ -5,6 +5,7 @@ deployed continuously from `main`.
 
 ## Unreleased
 
+- **Correction on mainnet:** there is a third chain, `PortaldotV3 Live` (`wss://live-v3-node.portaldot.dev`, EVM chain id 780780777), found in Portaldot's own explorer configuration. The earlier note only covered the original mainnet. No public EVM RPC was found for it.
 - **`npm run network:check`**: a read-only check of any Portaldot network (Solidity, ink! 5, address prefix, token, block time) with a plain verdict and exit code, built from what we found probing mainnet. Field notes section 8 records the result: mainnet (runtime 1002) has no EVM and refuses ink! 5, and V3 is a separate testnet chain, as the Portaldot team confirmed.
 - **Tested against Portaldot's own documentation samples** (`packages/examples/portaldot-docs/`): the EVM quick-start `Counter` (including its `immutable` field) and the ink! `Probe` and `Ledger` contracts. This found and fixed three things:
   ink! event fields keep the contract's own spelling (`is_origin` was returned as `isOrigin`); ink! `Balance` amounts are always decimal strings (the library returned a number while small and a hex string past 2^53, about 90 tPOT); and the contract verifier now prefers an exact match over a same-code one when two EVM versions compile identically (their `cancun` Counter was reported as `shanghai`).

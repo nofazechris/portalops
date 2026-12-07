@@ -258,7 +258,7 @@ link are checked by tests, so they cannot silently drift from the code.
 - **Native (ink!) decoding of a live contract** of ours is not shown yet: it needs a funded native account to deploy `contracts/ink/portal_ping_ink`.
   The reader, finality and reorg handling are verified against the live chain and real metadata, as above.
 - **Not deployed by us:** the Token, Bounty and Arena examples.
-- **Testnet only, and mainnet cannot host what we watch yet.** Mainnet runs an older runtime with no EVM and a Contracts module that refuses ink! 5 contracts; V3 is a separate testnet chain ([field notes, section 8](docs/architecture/network-compatibility.md)). `npm run network:check` re-checks any network in seconds.
+- **Testnet only.** The original mainnet has no EVM and refuses ink! 5. A separate V3 Live chain exists (EVM chain id 780780777), but we found no public EVM RPC for it and have not run anything there ([field notes, section 8](docs/architecture/network-compatibility.md)). `npm run network:check` re-checks any network in seconds.
 - **Roadmap, not product:** one-step deploy-and-watch, events as triggers for an agent loop, an agent audit trail, and security alert rules. Today an agent (Claude) can register contracts, create webhooks, read events, replay and diagnose; deploying is a command you run yourself, on purpose, so no agent ever holds your keys.
 - Webhooks are at-least-once; PortalOps makes duplicates harmless (stable event ids) rather than pretending exactly-once is possible over HTTP.
 
