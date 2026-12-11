@@ -61,7 +61,7 @@ export default function AiSetup() {
   const [agentId, setAgentId] = useState("claude");
   const [copied, setCopied] = useState(false);
   const agent = AGENTS.find((a) => a.id === agentId);
-  const prompt = buildPrompt(project, window.location.origin, "portaldot-v3-testnet");
+  const prompt = buildPrompt(project, window.location.origin, project?.networkId ?? "portaldot-v3-testnet");
   const cmd = agentId === "claude" ? "claude" : agentId === "codex" ? "codex" : null;
 
   return (

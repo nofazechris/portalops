@@ -122,6 +122,10 @@ Messages are sent through [Resend](https://resend.com):
 - **No key configured:** nothing is sent. In development the message (with its link) is printed to the server log; in production only a one-line note is logged, never the link.
 - A failing email provider never blocks sign-up or reveals whether an address exists. The signed-in *Resend email* button, which is about your own address, does say honestly when it could not send.
 
+## Help and support
+
+The **Support** page (`/support`) has quick answers and a contact form; signed-in users also see the answers to their messages there. The operator reads and answers them with `npm run support` (list, `reply <reference> "text"`, `close <reference>`). Set `PORTALOPS_SUPPORT_EMAIL` (with `RESEND_API_KEY`) to be emailed when someone writes. `/status` shows live system state; `/privacy` and `/terms` describe what is stored and the rules of use.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |

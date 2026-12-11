@@ -15,6 +15,7 @@ import { DEFAULT_AI_MODEL } from "../../packages/diagnostics/diagnose.ts";
 import { loadServiceEnv } from "../../packages/config/env.ts";
 import { installProcessDiagnostics } from "../../packages/config/diagnostics.ts";
 import { createStaticHandler } from "./static.ts";
+import { createInkNetwork, liveNetworkConfig } from "../../packages/chain-adapters/ink-network.ts";
 import { existsSync } from "node:fs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -76,6 +77,9 @@ const network: NetworkProbe = {
   },
 };
 let nativeChain: import("../../packages/chain-adapters/native.ts").NativeChain | null = null;
+// Portaldot V3 Live (Rust contracts only). Connects on first use.
+const liveConfig = liveNetworkConfig();
+const live = liveConfig ? createInkNetwork(liveConfig) : null;
 
 // The playground's sponsor wallet (a dedicated, throwaway testnet key that can only call ping on PortalPing). Read once, then removed from the
 // environment so nothing else in this process can see it. A bad key disables the feature instead of stopping the server.
@@ -94,6 +98,7 @@ const isHttps = PUBLIC_URL.startsWith("https://");
 const handler = createApp({
   store,
   network,
+  live,
   sharedRateLimits: process.env.PORTALOPS_RATE_LIMIT_STORE === "database",
   config: {
     networkId: NETWORK_ID,
@@ -113,6 +118,7 @@ const handler = createApp({
     ai: process.env.ANTHROPIC_API_KEY ? { apiKey: process.env.ANTHROPIC_API_KEY, model: process.env.PORTALOPS_AI_MODEL || DEFAULT_AI_MODEL } : null,
     maxProjectsPerUser: 20,
     publicUrl: PUBLIC_URL,
+    supportEmail: process.env.PORTALOPS_SUPPORT_EMAIL?.trim() || null,
     // Account emails: Resend when RESEND_API_KEY is set, otherwise printed to this log (development only; never in production).
     email: createEmailSender(process.env, { production: isHttps }),
     github: process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET ? { clientId: process.env.GITHUB_CLIENT_ID, clientSecret: process.env.GITHUB_CLIENT_SECRET } : null,

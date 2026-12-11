@@ -7,14 +7,18 @@ import { Field } from "./ui.jsx";
  * The kind is detected from the file, so a developer never has to know the difference between an ABI and ink! metadata.
  * Controlled by the parent: it keeps `type` and `text`, and reads the result with buildContractBody() when the form is submitted.
  */
-export function ContractSource({ type, setType, text, setText, error, optional = true }) {
+export function ContractSource({ type, setType, text, setText, error, optional = true, inkOnly = false }) {
   const [info, setInfo] = useState(null); // { ok, kind, events, note } | { ok: false, message }
   const [over, setOver] = useState(false);
   const input = useRef(null);
 
   function inspect(t) {
     if (!t.trim()) { setInfo(null); return; }
-    try { const r = detectContractFile(t); setType(r.kind); setInfo({ ok: true, ...r }); }
+    try {
+      const r = detectContractFile(t);
+      if (inkOnly && r.kind !== "ink") throw new Error("That is a Solidity ABI. This network can only watch Rust (ink!) contracts.");
+      setType(r.kind); setInfo({ ok: true, ...r });
+    }
     catch (e) { setInfo({ ok: false, message: e.message }); }
   }
   async function read(file) {
@@ -27,7 +31,7 @@ export function ContractSource({ type, setType, text, setText, error, optional =
   return (
     <div className="cs">
       <div className="cs-type" role="radiogroup" aria-label="Contract language">
-        {[["evm", "Solidity", "EVM"], ["ink", "Rust", "ink!"]].map(([id, name, tag]) => (
+        {[["evm", "Solidity", "EVM"], ["ink", "Rust", "ink!"]].filter(([id]) => !inkOnly || id === "ink").map(([id, name, tag]) => (
           <button key={id} type="button" role="radio" aria-checked={type === id} className={"cs-opt" + (type === id ? " on" : "")} onClick={() => setType(id)}>
             <b>{name}</b><span>{tag}</span>
           </button>

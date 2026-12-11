@@ -240,3 +240,19 @@ CREATE TABLE IF NOT EXISTS verified_contracts (
   runtime_bytes  INTEGER NOT NULL,
   verified_at    TEXT NOT NULL
 );
+
+-- Messages sent through the Support page. A signed-in sender can read the answer in the app; the operator answers with npm run support.
+CREATE TABLE IF NOT EXISTS support_requests (
+  id          TEXT PRIMARY KEY,
+  reference   TEXT NOT NULL UNIQUE,
+  user_id     TEXT,
+  email       TEXT NOT NULL,
+  category    TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  message     TEXT NOT NULL,
+  status      TEXT NOT NULL,
+  reply       TEXT,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS support_requests_user ON support_requests (user_id, created_at);

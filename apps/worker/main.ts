@@ -8,6 +8,7 @@
 // Limitation: a contract registered AFTER a project's cursor was created is captured from the cursor forward.
 // Back-filling its earlier history is not implemented yet.
 import { mkdirSync } from "node:fs";
+import { createInkNetwork, liveNetworkConfig } from "../../packages/chain-adapters/ink-network.ts";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Abi } from "viem";
@@ -38,6 +39,8 @@ const ALLOW_PRIVATE = process.env.PORTALOPS_ALLOW_PRIVATE_WEBHOOK_TARGETS === "1
 const MAX_PARALLEL = Number(process.env.PORTALOPS_MAX_PARALLEL_DELIVERIES || 8); // deliveries attempted at once
 const MAX_PER_ENDPOINT = Number(process.env.PORTALOPS_MAX_DELIVERIES_PER_ENDPOINT || 2); // ... and at most this many to one endpoint
 const NATIVE_RPC = process.env.PORTALDOT_NATIVE_RPC_URL || "wss://test-node-v3.portaldot.dev";
+const LIVE = liveNetworkConfig(); // Portaldot V3 Live: Rust (ink!) contracts only
+const live = LIVE ? createInkNetwork(LIVE) : null;
 const NATIVE_MAX_LOOKBACK = Number(process.env.PORTALOPS_NATIVE_MAX_LOOKBACK_BLOCKS || 100_000);
 const DEMO_LOOKBACK = Number(process.env.PORTALOPS_DEMO_LOOKBACK_BLOCKS || 120_000); // covers the whole testnet so far
 const DEFAULT_LOOKBACK = 1_000;
@@ -82,8 +85,27 @@ async function ingestProject(p: ProjectRecord, headNumber: number): Promise<numb
 
 // ink! (Rust) contracts live on the native runtime. Connect only when some project has one, and reconnect after any failure.
 let nativeChain: NativeChain | null = null;
+const watchedInk = async (p: ProjectRecord) => (await store.listContracts(p.id)).filter((c) => c.status === "active" && c.runtimeType === "ink" && c.abi);
+
+async function ingestLiveProject(p: ProjectRecord): Promise<number> {
+  const ink = await watchedInk(p);
+  if (ink.length === 0 || !live) return 0;
+  try {
+    const r = await ingestNativeOnce({
+      projectId: p.id, chain: await live.chain(), store, evmChainId: live.chainId, network: live.id, enqueueDeliveries: true, maxLookback: NATIVE_MAX_LOOKBACK,
+      contracts: ink.map((c) => ({ address: c.address, metadata: c.abi, startBlock: c.startBlock })),
+      onBatch: ({ block, head }) => beat({ phase: "ingesting-live", project: p.id, block, head }),
+    });
+    if (r.newEvents || r.reorgDetected) console.log(`${new Date().toISOString()} ${p.id} live head #${r.head} +${r.newEvents} events${r.reorgDetected ? ", REORG handled" : ""}`);
+    return r.newEvents;
+  } catch (e) {
+    await live.reset(); // reconnect on the next pass
+    throw e;
+  }
+}
+
 async function ingestNativeProject(p: ProjectRecord): Promise<number> {
-  const ink = (await store.listContracts(p.id)).filter((c) => c.status === "active" && c.runtimeType === "ink" && c.abi);
+  const ink = await watchedInk(p);
   if (ink.length === 0) return 0;
   try {
     if (!nativeChain) {
@@ -108,10 +130,13 @@ async function ingestNativeProject(p: ProjectRecord): Promise<number> {
 let failures = 0;
 while (!stopping) {
   try {
-    const head = await chain.getHead();
-    await beat({ phase: "pass", head: head.number });
+    // A testnet RPC outage must not stop V3 Live projects (or deliveries) from being served.
+    const head = await chain.getHead().catch((e: unknown) => { console.error(`${new Date().toISOString()} testnet RPC unavailable: ${e instanceof Error ? e.message : e}`); return null; });
+    await beat({ phase: "pass", head: head?.number ?? null });
     for (const p of await store.listAllProjects()) {
       try {
+        if (p.networkId === LIVE?.id) { await ingestLiveProject(p); continue; }
+        if (!head) continue;
         await ingestProject(p, head.number);
         await ingestNativeProject(p).catch(async (e) => {
           // A native outage must not stall the EVM side of the same project.
@@ -126,10 +151,10 @@ while (!stopping) {
         console.error(`${new Date().toISOString()} ${p.id} ingestion failed: ${msg}`);
       }
     }
-    await beat({ phase: "delivering", head: head.number });
+    await beat({ phase: "delivering", head: head?.number ?? null });
     const attempts = await runDueDeliveries({ store, encryptionKey, guard: { allowPrivate: ALLOW_PRIVATE }, maxParallel: MAX_PARALLEL, maxPerEndpoint: MAX_PER_ENDPOINT }, 50);
     if (attempts) console.log(`${new Date().toISOString()} ${attempts} delivery attempt(s)`);
-    failures = 0;
+    failures = head ? 0 : failures + 1;
   } catch (e) {
     failures++;
     console.error(`${new Date().toISOString()} pass failed (${failures}): ${e instanceof Error ? e.message : e}`);

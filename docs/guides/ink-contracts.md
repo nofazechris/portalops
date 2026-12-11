@@ -102,3 +102,21 @@ position, separate from the EVM reader, so the two never disturb each other.
   stored as native events, marked `finalized` from the node's own finalized head, and their extrinsic hashes were confirmed inside the
   real blocks. They are stored raw (undecoded) because that contract's metadata is not ours. Decoding a live deployment of
   `portal_ping_ink` needs it deployed from a native account holding about 420 tPOT (see above). We have **not** done that, so we do not claim a live decode of our own ink! contract.
+
+## The PortalOps Registry contract
+
+PortalOps has one contract of its own, in `contracts/ink/portalops_registry`: a public on-chain notebook of "which metadata describes this contract". A publisher records, for a contract address, the **hash of its metadata file** and a short label; anyone can check a file they were given against that hash, and PortalOps can watch the contract's own events (`Published`, `Revoked`).
+
+- Claims are kept **per publisher**, so nobody can overwrite or remove anyone else's. It records a claim by an account, not proof of ownership: the reader decides whom to trust.
+- It never holds or moves funds. Four unit tests cover it (`cargo test` in its folder).
+- The built bundle (`portalops_registry.contract`, 8.3 KB of code, ink! 5.1.1) is committed, so you can deploy it without a Rust toolchain; rebuild with `cargo contract build --release` to check that you get the same code hash.
+
+Deploy it to a Portaldot network (simulates first and reports the exact cost; nothing is signed unless you add `--send`):
+
+```
+node scripts/deploy-ink/mainnet.mjs                  # simulate on V3 Live
+node scripts/deploy-ink/mainnet.mjs --send           # deploy: hidden secret-phrase prompt, then type DEPLOY
+node scripts/deploy-ink/mainnet.mjs --contract portal_ping_ink --url wss://test-node-v3.portaldot.dev
+```
+
+On V3 Live the registry needs about **660 POT**, nearly all of it a storage deposit (0.06 POT per byte of code plus a lock-up), not a fee.

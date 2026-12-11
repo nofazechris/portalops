@@ -188,6 +188,9 @@ function CredentialsForm({ mode, choose, providers, initialAlert }) {
       <p style={{ textAlign: "center", fontSize: 12, color: "var(--faint)", marginTop: 14, lineHeight: 1.5 }}>
         Just looking? <Link href="/app">Explore the live testnet explorer</Link>, no account needed.
       </p>
+      <p style={{ textAlign: "center", fontSize: 12, color: "var(--faint)", marginTop: 10, lineHeight: 1.5 }}>
+        By continuing you agree to the <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy</Link>. <Link href="/support">Need help?</Link>
+      </p>
     </form>
   );
 }

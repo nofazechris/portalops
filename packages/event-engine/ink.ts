@@ -56,6 +56,8 @@ function plain(c: InkCodec): unknown {
 }
 
 export interface InkNormalizeContext {
+  /** Which Portaldot network the block came from. Default: the V3 testnet. */
+  network?: import("../shared-types/index.ts").NetworkId;
   projectId: string;
   chainId: number;
   genesisHash: string;
@@ -88,7 +90,7 @@ export function normalizeInkEvent(raw: RawInkEvent, ctx: InkNormalizeContext): N
   return {
     id: inkEventId(ctx.projectId, ctx.genesisHash, raw.blockHash, raw.eventIndex),
     projectId: ctx.projectId,
-    network: "portaldot-v3-testnet",
+    network: ctx.network ?? "portaldot-v3-testnet",
     source: "native",
     chainId: ctx.chainId,
     contractAddress: raw.contract,

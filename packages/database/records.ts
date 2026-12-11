@@ -21,3 +21,16 @@ const REDACT: [RegExp, string][] = [
 export function redact(text: string): string {
   return REDACT.reduce((out, [re, to]) => out.replace(re, to), text);
 }
+
+export interface SupportRequest {
+  reference: string;
+  userId: string | null;
+  email: string;
+  category: string;
+  subject: string;
+  message: string;
+  status: "open" | "answered" | "closed";
+  reply: string | null;
+  createdAt: string;
+  updatedAt: string;
+}

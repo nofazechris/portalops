@@ -10,7 +10,8 @@ import { sendWebhook } from "../../packages/webhook-engine/send.ts";
 import { signHeader, SIGNATURE_HEADER, verifySignature } from "../../packages/webhook-engine/sign.ts";
 import { BlockedTargetError, validateWebhookUrl, type GuardOptions } from "../../packages/webhook-engine/url-guard.ts";
 import { clearedSessionCookie, dummyHash, hashPassword, hashToken, newSessionToken, SESSION_COOKIE, sessionCookie, verifyPassword } from "./auth.ts";
-import { resetPasswordMessage, verifyEmailMessage } from "../../packages/email/templates.ts";
+import { resetPasswordMessage, verifyEmailMessage, supportRequestMessage } from "../../packages/email/templates.ts";
+import type { SupportRequest } from "../../packages/database/records.ts";
 import type { EmailSender } from "../../packages/email/index.ts";
 import { ApiError, clientIp, parseCookies, parseJsonBody, RateLimiter, readRaw, Router, sendJson, MAX_BODY_BYTES, type Ctx, type Limiter } from "./http.ts";
 import { SharedRateLimiter } from "./shared-limiter.ts";
@@ -21,8 +22,10 @@ import { verifySource } from "../../packages/verification/verify.ts";
 import { verifyEventAgainstChain } from "../../packages/event-engine/chain-check.ts";
 import { normalizeEvmLog } from "../../packages/event-engine/normalize.ts";
 import { inkEventNames, loadInkAbi, looksLikeInkMetadata } from "../../packages/event-engine/ink.ts";
+import { LIVE_NETWORK_ID, type InkNetwork } from "../../packages/chain-adapters/ink-network.ts";
 import { hashRecoveryCode, newRecoveryCodes, newTotpSecret, otpauthUri, verifyTotp } from "./totp.ts";
 import { checkChallenge, isPlaceholderEmail, issueChallenge, verifyWalletSignature, walletPlaceholderEmail, type WalletPurpose } from "./wallet-auth.ts";
+import { NATIVE_NETWORK } from "../worker/ingest-native.ts";
 
 export interface NetworkCheck {
   chainIdVerified: boolean;
@@ -78,6 +81,8 @@ export interface AppConfig {
   email?: EmailSender;
   /** GitHub OAuth App credentials. Null/absent hides "Continue with GitHub". */
   github?: { clientId: string; clientSecret: string } | null;
+  /** Where Support page messages are announced. Absent = they are only stored (read them with npm run support). */
+  supportEmail?: string | null;
   /** fetch used for outbound calls to GitHub (injectable for tests). */
   fetch?: typeof fetch;
 }
@@ -92,6 +97,8 @@ export interface AppDeps {
   store: Store;
   config: AppConfig;
   network: NetworkProbe;
+  /** Portaldot V3 Live, for Rust (ink!) contracts. Null/absent = projects can only use the testnet. */
+  live?: InkNetwork | null;
   rateLimits?: { auth?: Limiter; global?: Limiter; actions?: Limiter; keys?: Limiter };
   /** Keep rate-limit counters in the database so several API instances share them (default: in this process). */
   sharedRateLimits?: boolean;
@@ -126,7 +133,7 @@ const schemas = {
   project: z.object({
     name: z.string().trim().min(1).max(80),
     description: z.string().trim().max(500).optional(),
-    networkId: z.literal("portaldot-v3-testnet").default("portaldot-v3-testnet"),
+    networkId: z.enum(["portaldot-v3-testnet", LIVE_NETWORK_ID]).default("portaldot-v3-testnet"),
   }),
   projectPatch: z.object({ name: z.string().trim().min(1).max(80).optional(), description: z.string().trim().max(500).nullable().optional() }),
   contract: z.object({
@@ -168,6 +175,14 @@ const schemas = {
     expiresInDays: z.number().int().min(1).max(365).nullable().optional(),
   }),
   receiverPatch: z.object({ mode: z.enum(["ok", "fail500", "fail400", "timeout"]) }),
+  support: z.object({
+    email: z.string().trim().toLowerCase().email().max(254),
+    category: z.enum(["question", "problem", "account", "business", "security", "other"]),
+    subject: z.string().trim().min(3, "At least 3 characters.").max(120),
+    message: z.string().trim().min(10, "At least 10 characters.").max(5000),
+    /** Hidden from people; only form-filling bots complete it. */
+    website: z.string().max(200).optional(),
+  }),
   eventQuery: z.object({
     q: z.string().trim().max(200).optional(),
     contract: z.string().regex(ANY_ADDRESS).optional(),
@@ -280,17 +295,34 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
     return value;
   }
 
-  async function networkStatus(projectId: string, live: NetworkCheck) {
-    const cursor = await store.getCursor(projectId, config.networkId);
+  let liveCache: { at: number; value: NetworkCheck } | null = null;
+  async function liveChainCheck(net: InkNetwork, force = false, maxAgeMs = 5_000): Promise<NetworkCheck> {
+    if (!force && liveCache && Date.now() - liveCache.at < maxAgeMs) return liveCache.value;
+    liveCache = { at: Date.now(), value: await net.check() };
+    return liveCache.value;
+  }
+  /** What a project is connected to: the testnet (the default), or V3 Live. */
+  function target(p: { networkId: string }) {
+    if (p.networkId !== LIVE_NETWORK_ID) return { label: config.networkLabel, chainId: config.chainId, cursorKey: config.networkId, check: (force?: boolean) => liveNetwork(force) };
+    const net = deps.live;
+    if (!net) return { label: "Portaldot V3 Live", chainId: 0, cursorKey: NATIVE_NETWORK, check: async (): Promise<NetworkCheck> => ({ chainIdVerified: false, reportedChainId: null, headBlock: null, latencyMs: 0, error: "This server is not set up for V3 Live." }) };
+    return { label: net.label, chainId: net.chainId, cursorKey: NATIVE_NETWORK, check: (force?: boolean) => liveChainCheck(net, force) };
+  }
+
+  async function networkStatus(p: { id: string; networkId: string }) {
+    const to = target(p);
+    const live = await to.check();
+    const projectId = p.id;
+    const cursor = await store.getCursor(projectId, to.cursorKey);
     const stats = await store.projectStats(projectId);
     const connection = live.headBlock === null ? "disconnected" : live.chainIdVerified ? "connected" : "wrong_chain";
-    const cursorUpdatedAt = cursor ? await store.getCursorUpdatedAt(projectId, config.networkId) : null;
+    const cursorUpdatedAt = cursor ? await store.getCursorUpdatedAt(projectId, to.cursorKey) : null;
     const cursorAgeMs = cursorUpdatedAt ? Date.now() - Date.parse(cursorUpdatedAt) : null;
     let ingestion: "never_run" | "healthy" | "stalled" | "unknown" = "never_run";
     if (cursor) ingestion = connection !== "connected" ? "unknown" : (cursorAgeMs ?? Infinity) > 120_000 ? "stalled" : "healthy";
     return {
-      network: config.networkLabel,
-      chainId: config.chainId,
+      network: to.label,
+      chainId: to.chainId,
       connection,
       headBlock: live.headBlock,
       rpcLatencyMs: live.latencyMs,
@@ -322,7 +354,10 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
     return { ok: true, worker };
   }, "none");
 
-  router.add("GET", "/api/v1/networks", async () => [{ id: config.networkId, label: config.networkLabel, runtime: "evm", evmChainId: config.chainId, ...(config.rpcUrl ? { rpcUrl: config.rpcUrl } : {}) }], "none");
+  router.add("GET", "/api/v1/networks", async () => [
+    { id: config.networkId, label: config.networkLabel, runtime: "evm", evmChainId: config.chainId, ...(config.rpcUrl ? { rpcUrl: config.rpcUrl } : {}) },
+    ...(deps.live ? [{ id: deps.live.id, label: deps.live.label, runtime: "ink", evmChainId: deps.live.chainId }] : []),
+  ], "none");
 
   // Example contracts for the setup wizard and docs: public, static, and safe to cache.
   router.add("GET", "/api/v1/examples", async () => listExamples(), "none");
@@ -915,11 +950,43 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
   }, "none");
 
 
+  // ---------------------------------------------------------------- support
+  const supportLimiter = makeLimiter("support", 5, 3_600_000);
+  const supportDailyLimiter = makeLimiter("support-all", 200, 86_400_000); // a ceiling for the whole server, whatever the addresses
+  const supportView = ({ userId: _userId, ...r }: SupportRequest) => r;
+
+  router.add("POST", "/api/v1/support", async (ctx) => {
+    const body = parse(schemas.support, ctx.body);
+    if (body.website) return { __status: 201, data: { reference: "PO-RECEIVED" } }; // a bot: say nothing, keep nothing
+    const wait = Math.max(await supportLimiter.hit("support:" + ctx.ip), await supportDailyLimiter.hit("support-all"));
+    if (wait) throw new ApiError(429, "rate_limited", "Too many messages just now. Please try again later.");
+    const r = await store.createSupportRequest({ userId: ctx.apiKey ? null : ctx.userId, email: body.email, category: body.category, subject: body.subject, message: body.message });
+    if (config.supportEmail && config.email) {
+      const sent = await config.email.send(supportRequestMessage(config.supportEmail, r)).catch(() => ({ ok: false, error: "send failed" }));
+      if (!sent.ok) console.error(`support ${r.reference}: stored, but the notification email was not sent (${sent.error})`);
+    }
+    return { __status: 201, data: { reference: r.reference } };
+  }, "optional");
+
+  // The signed-in sender's own messages, with any answer.
+  router.add("GET", "/api/v1/support", async (ctx) => {
+    sessionOnly(ctx);
+    return (await store.listSupportRequestsByUser(requireUser(ctx))).map(supportView);
+  });
+
+  // Is Portaldot V3 Live reachable? (The testnet is in /public/status.)
+  router.add("GET", "/api/v1/public/live-status", async () => {
+    if (!deps.live) return { available: false };
+    const live = await liveChainCheck(deps.live, false, 30_000);
+    return { available: true, network: deps.live.label, connection: live.headBlock === null ? "disconnected" : "connected", headBlock: live.headBlock, checkedAt: now().toISOString() };
+  }, "none");
+
   // --------------------------------------------------------------- projects
   router.add("POST", "/api/v1/projects", async (ctx) => {
     sessionOnly(ctx);
     const userId = requireUser(ctx);
     const body = parse(schemas.project, ctx.body);
+    if (body.networkId === LIVE_NETWORK_ID && !deps.live) throw new ApiError(422, "validation_failed", "The request is not valid.", [{ path: "networkId", message: "This server is not set up for V3 Live." }]);
     if ((await store.listProjectsByOwner(userId)).length >= config.maxProjectsPerUser) throw new ApiError(409, "project_limit", `You can have up to ${config.maxProjectsPerUser} projects.`);
     const p = await store.createProject({ ownerId: userId, name: body.name, description: body.description ?? null, networkId: body.networkId });
     await store.audit("project.create", userId, p.id, { name: p.name });
@@ -943,23 +1010,24 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
   // ---------------------------------------------------------------- network
   router.add("GET", "/api/v1/projects/:projectId/network/status", async (ctx) => {
     const p = await project(ctx, ctx.params.projectId, "read");
-    return await networkStatus(p.id, await liveNetwork());
+    return await networkStatus(p);
   }, "optional");
 
   router.add("POST", "/api/v1/projects/:projectId/network/test", async (ctx) => {
     const p = await ownedProject(ctx, ctx.params.projectId);
     const wait = await actionLimiter.hit("nettest:" + ctx.userId);
     if (wait) throw new ApiError(429, "rate_limited", `Try again in ${wait}s.`);
-    const live = await liveNetwork(true);
+    const to = target(p);
+    const live = await to.check(true);
     await store.log(live.chainIdVerified ? "info" : "error", "rpc", `Network test: ${live.chainIdVerified ? "ok" : live.error ?? "failed"}`, { headBlock: live.headBlock }, p.id);
-    return { ...live, expectedChainId: config.chainId };
+    return { ...live, expectedChainId: to.chainId };
   });
 
   // --------------------------------------------------------------- overview
   router.add("GET", "/api/v1/projects/:projectId/overview", async (ctx) => {
     const p = await project(ctx, ctx.params.projectId, "read");
     const stats = await store.projectStats(p.id);
-    const net = await networkStatus(p.id, await liveNetwork());
+    const net = await networkStatus(p);
     const recent = await store.searchEvents({ projectId: p.id, limit: 8 });
     const statusByEvent = await store.deliveryStatusByEvent(recent.items.map((e) => e.id));
     const failures = await store.listProjectDeliveries(p.id, "failed", 5);
@@ -998,6 +1066,7 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
     if (JSON.stringify(body.abi ?? []).length > 524_288) throw new ApiError(422, "validation_failed", "The ABI or metadata is too large (512 KiB max).");
     const invalid = (path: string, message: string) => new ApiError(422, "validation_failed", "The request is not valid.", [{ path, message }]);
     let address = body.address;
+    if (p.networkId === LIVE_NETWORK_ID && body.type !== "ink") throw invalid("type", "Portaldot V3 Live has no public EVM RPC yet, so only Rust (ink!) contracts can be watched there.");
     if (body.type === "ink") {
       // An ink! (Rust) contract on the native runtime: an SS58 address and the contract metadata file that cargo-contract writes.
       const ss58 = await canonicalSs58(body.address);
@@ -1040,12 +1109,13 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
   router.add("POST", "/api/v1/contracts/:contractId/test", async (ctx) => {
     const c = await store.getContract(ctx.params.contractId);
     if (!c) throw notFound();
-    await ownedProject(ctx, c.projectId);
+    const owner = await ownedProject(ctx, c.projectId);
     const wait = await actionLimiter.hit("ctest:" + ctx.userId);
     if (wait) throw new ApiError(429, "rate_limited", `Try again in ${wait}s.`);
     if (c.runtimeType === "ink") {
-      if (!network.inkContractExists) throw new ApiError(503, "unavailable", "This server has no connection to the native Portaldot runtime.");
-      const found = await network.inkContractExists(c.address).catch((e: unknown) => { throw new ApiError(502, "rpc_unavailable", e instanceof Error ? e.message : "Native RPC unavailable"); });
+      const exists = owner.networkId === LIVE_NETWORK_ID ? deps.live && ((a: string) => deps.live!.contractExists(a)) : network.inkContractExists?.bind(network);
+      if (!exists) throw new ApiError(503, "unavailable", "This server has no connection to the native Portaldot runtime.");
+      const found = await exists(c.address).catch((e: unknown) => { throw new ApiError(502, "rpc_unavailable", e instanceof Error ? e.message : "Native RPC unavailable"); });
       return { address: c.address, codeFound: found, runtimeCodeBytes: 0, note: found ? "An ink! contract is deployed at this address." : "No ink! contract at this address on the native runtime." };
     }
     // Read-only: does bytecode exist at this address on the connected network? Nothing is signed or sent.
@@ -1220,7 +1290,7 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
     const found = (await store.getEndpointWithSecret(endpoint.id))!;
     const secret = decryptSecret(found.encryptedSecret, config.encryptionKey);
     const testId = newTestIds();
-    const body = JSON.stringify({ id: testId.eventId, type: "webhook.test", network: config.networkId, data: { message: "PortalOps test delivery. This is not a blockchain event." } });
+    const body = JSON.stringify({ id: testId.eventId, type: "webhook.test", network: p.networkId, data: { message: "PortalOps test delivery. This is not a blockchain event." } });
     const { timestamp, header } = signHeader(secret, body, now());
     const r = await sendWebhook(endpoint.url, body, { "portalops-signature": header, "portalops-timestamp": String(timestamp), "portalops-event-id": testId.eventId, "portalops-delivery-id": testId.deliveryId, "portalops-attempt": "1" }, { timeoutMs: endpoint.retryPolicy.timeoutMs, guard });
     await store.log(r.status !== null && r.status < 300 ? "info" : "warn", "webhook", `Test delivery to ${endpoint.id}: ${r.status ?? r.errorCode}`, { durationMs: r.durationMs }, p.id);

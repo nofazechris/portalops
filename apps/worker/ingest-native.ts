@@ -3,7 +3,7 @@ import type { Store } from "../../packages/database/store.ts";
 import { asChainAdapter, type NativeChain, type RawInkEvent } from "../../packages/chain-adapters/native.ts";
 import { BlockUnavailableError } from "../../packages/chain-adapters/errors.ts";
 import { loadInkAbi, normalizeInkEvent, type InkAbi } from "../../packages/event-engine/ink.ts";
-import type { BlockRef, FinalityStatus } from "../../packages/shared-types/index.ts";
+import type { BlockRef, FinalityStatus, NetworkId } from "../../packages/shared-types/index.ts";
 import { enqueueEvent } from "../../packages/webhook-engine/runner.ts";
 import { promoteFinalized } from "./finality.ts";
 
@@ -22,8 +22,10 @@ export interface NativeIngestOptions {
   store: Store;
   /** The project's active ink! contracts: canonical SS58 address and the metadata that decodes its events. */
   contracts: { address: string; metadata: unknown; startBlock?: number | null }[];
-  /** Stored on every event (the testnet's chain id), same as the EVM path. */
+  /** Stored on every event (the network's chain id), same as the EVM path. */
   evmChainId: number;
+  /** Stored on every event. Default: the V3 testnet. */
+  network?: NetworkId;
   /** Blocks read per pass. The rest are picked up on the next pass. */
   maxBlocksPerPass?: number;
   /** Blocks per database transaction. */
@@ -137,7 +139,7 @@ export async function ingestNativeOnce(o: NativeIngestOptions): Promise<NativeIn
       for (const raw of raws) {
         eventsSeen++;
         const finality: FinalityStatus = fin && raw.blockNumber <= fin.number ? "finalized" : head.number - raw.blockNumber >= depth ? "confirmed" : "included";
-        const ev = normalizeInkEvent(raw, { projectId: proj, chainId: o.evmChainId, genesisHash: chain.genesisHash, abis, now: o.now, finalityStatus: finality });
+        const ev = normalizeInkEvent(raw, { projectId: proj, chainId: o.evmChainId, network: o.network, genesisHash: chain.genesisHash, abis, now: o.now, finalityStatus: finality });
         if (await s.insertEvent(ev)) {
           newEvents++;
           if (o.enqueueDeliveries) await enqueueEvent(s, ev, now());

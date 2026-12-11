@@ -371,6 +371,13 @@ export default function Landing() {
             <Link className="muted-link" href="/docs/guides/claude-setup">Claude tools</Link>
             <a className="muted-link" href="https://github.com/nofazechris/portalops" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
           </div>
+          <div className="foot-col">
+            <span className="h">Help</span>
+            <Link className="muted-link" href="/support">Support</Link>
+            <Link className="muted-link" href="/status">System status</Link>
+            <Link className="muted-link" href="/privacy">Privacy</Link>
+            <Link className="muted-link" href="/terms">Terms</Link>
+          </div>
         </div>
         <div className="mono lp-foot-status">
           <span className={"dot " + connDot} style={connDot === "green" ? undefined : { boxShadow: "none" }} />Testnet {connText.toLowerCase()}

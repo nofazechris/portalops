@@ -4,8 +4,7 @@ import type {
 } from "../shared-types/index.ts";
 import type { Row, SqlDriver } from "./driver.ts";
 import {
-  redact, type ApiKeyRecord, type AuthTokenKind, type AutomationRecord, type ContractRecord, type ProjectRecord, type UserRecord, type VerifiedContractRecord, type ReceiverMode, type ReceiverRecord, type ReceiverRequestRecord,
-} from "./records.ts";
+  redact, type ApiKeyRecord, type AuthTokenKind, type AutomationRecord, type ContractRecord, type ProjectRecord, type UserRecord, type VerifiedContractRecord, type ReceiverMode, type ReceiverRecord, type ReceiverRequestRecord, type SupportRequest } from "./records.ts";
 
 const uid = (prefix: string, len: number) => prefix + randomUUID().replaceAll("-", "").slice(0, len);
 
@@ -748,6 +747,37 @@ export class SqlStore {
   async touchApiKey(id: string, now: Date): Promise<void> {
     const cutoff = new Date(now.getTime() - 60_000).toISOString();
     await this.run("UPDATE api_keys SET last_used_at = ? WHERE id = ? AND (last_used_at IS NULL OR last_used_at < ?)", [now.toISOString(), id, cutoff]);
+  }
+
+  // ------------------------------------------------------------------ support
+  async createSupportRequest(r: { userId: string | null; email: string; category: string; subject: string; message: string }): Promise<SupportRequest> {
+    const id = uid("sup_", 20);
+    const at = new Date().toISOString();
+    const reference = "PO-" + id.slice(4, 12).toUpperCase();
+    await this.run("INSERT INTO support_requests (id, reference, user_id, email, category, subject, message, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)", [id, reference, r.userId, r.email, r.category, r.subject, r.message, at, at]);
+    return { ...r, reference, status: "open", reply: null, createdAt: at, updatedAt: at };
+  }
+
+  private rowToSupport(r: Row): SupportRequest {
+    return { reference: r.reference as string, userId: (r.user_id as string | null) ?? null, email: r.email as string, category: r.category as string, subject: r.subject as string, message: r.message as string, status: r.status as SupportRequest["status"], reply: (r.reply as string | null) ?? null, createdAt: r.created_at as string, updatedAt: r.updated_at as string };
+  }
+
+  async listSupportRequestsByUser(userId: string, limit = 20): Promise<SupportRequest[]> {
+    return (await this.all("SELECT * FROM support_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT ?", [userId, limit])).map((r) => this.rowToSupport(r));
+  }
+
+  /** The operator's inbox (scripts/support). */
+  async listSupportRequests(status: SupportRequest["status"] | null, limit = 50): Promise<SupportRequest[]> {
+    const rows = status
+      ? await this.all("SELECT * FROM support_requests WHERE status = ? ORDER BY created_at DESC LIMIT ?", [status, limit])
+      : await this.all("SELECT * FROM support_requests ORDER BY created_at DESC LIMIT ?", [limit]);
+    return rows.map((r) => this.rowToSupport(r));
+  }
+
+  async answerSupportRequest(reference: string, reply: string | null, status: "answered" | "closed"): Promise<SupportRequest | null> {
+    await this.run("UPDATE support_requests SET reply = COALESCE(?, reply), status = ?, updated_at = ? WHERE reference = ?", [reply, status, new Date().toISOString(), reference]);
+    const r = await this.get("SELECT * FROM support_requests WHERE reference = ?", [reference]);
+    return r ? this.rowToSupport(r) : null;
   }
 
   // -------------------------------------------------------------------- audit

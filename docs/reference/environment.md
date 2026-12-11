@@ -66,6 +66,10 @@ The OAuth App's **Authorization callback URL** must be exactly `<PORTALOPS_PUBLI
 | `ANTHROPIC_API_KEY` | unset | Turns on **AI explanations** of failed deliveries (Diagnostics → Explain with Claude). The model sees only the recorded evidence shown to the user first, never secrets or event payloads. Unset = rule-based diagnosis only. API process only. |
 | `PORTALOPS_AI_MODEL` | `claude-haiku-5-5` | Which Claude model writes the explanations. |
 | `PORTALDOT_NATIVE_RPC_URL` | `wss://test-node-v3.portaldot.dev` | The native (Substrate) node, read only for ink! contracts. Connected to on first use. |
+| `PORTALDOT_LIVE_NATIVE_RPC_URL` | `wss://live-v3-node.portaldot.dev` | The native node for **Portaldot V3 Live**, a second network projects can choose (Rust ink! contracts only: no public EVM RPC is known for it). Connected to on first use. Set it to an empty value to turn V3 Live off. |
+| `PORTALDOT_LIVE_GENESIS_HASH` | V3 Live's genesis | The chain is recognised by its first block: a node that answers with a different one is never read. Change it only if you point the URL above at another network. |
+| `PORTALDOT_LIVE_CHAIN_ID` | `780780777` | The chain id recorded on events from that network. |
+| `PORTALOPS_SUPPORT_EMAIL` | unset | Where messages from the Support page are announced by email (needs `RESEND_API_KEY`). Without it they are still stored: read and answer them with `npm run support`. |
 | `PORTALOPS_RATE_LIMIT_STORE` | `memory` | `database` keeps rate-limit counters in the database so several API instances enforce one shared limit. Leave it unset for a single instance (no extra writes). |
 | `PORTALOPS_MAX_PARALLEL_DELIVERIES` | `8` | Webhook deliveries the worker attempts at the same time |
 | `PORTALOPS_MAX_DELIVERIES_PER_ENDPOINT` | `2` | Most deliveries in flight to one endpoint at once, so a single slow endpoint cannot take every slot |

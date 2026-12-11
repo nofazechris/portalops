@@ -50,7 +50,8 @@ export function Logs() {
 // ------------------------------------------------------------- Contracts
 function AddContractModal({ projectId, onClose, onAdded }) {
   const [f, setF] = useState({ address: "", name: "", abi: "", startBlock: "" });
-  const [type, setType] = useState("evm");
+  const inkOnly = useSession().project?.networkId === "portaldot-v3-live";
+  const [type, setType] = useState(inkOnly ? "ink" : "evm");
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -68,7 +69,7 @@ function AddContractModal({ projectId, onClose, onAdded }) {
   return (
     <Modal title="Register contract" onClose={onClose} wide>
       <form noValidate onSubmit={submit}>
-        <ContractSource type={type} setType={setType} text={f.abi} setText={(v) => setF((x) => ({ ...x, abi: v }))} error={fe.abi} />
+        <ContractSource inkOnly={inkOnly} type={type} setType={setType} text={f.abi} setText={(v) => setF((x) => ({ ...x, abi: v }))} error={fe.abi} />
         <Field label={ADDRESS_HELP[type].label} error={fe.address}><input className="input mono" placeholder={ADDRESS_HELP[type].placeholder} value={f.address} onChange={set("address")} required /></Field>
         <Field label="Name (optional)" error={fe.name}><input className="input" value={f.name} onChange={set("name")} /></Field>
         <Field label="Start block (optional)" hint={type === "ink" ? "Capture from this block. For a Rust (ink!) contract, use its deployment block to backfill history (the testnet node keeps old state)." : "Capture from this block. Defaults to roughly the last 1,000 blocks."} error={fe.startBlock}><input className="input mono" inputMode="numeric" value={f.startBlock} onChange={set("startBlock")} /></Field>
@@ -464,7 +465,7 @@ export function Settings() {
       <div className="card" style={{ marginTop: 14, maxWidth: 560 }}>
         <div style={{ fontSize: 12, color: "var(--muted)" }}>Environment</div>
         <div style={{ fontSize: 15, marginTop: 7, display: "flex", alignItems: "center", gap: 8 }}>
-          <span className={"dot " + (net.data?.connection === "connected" ? "green" : "red")} />Portaldot V3.0 Testnet · EVM chain {net.data?.chainId ?? "…"}
+          <span className={"dot " + (net.data?.connection === "connected" ? "green" : "red")} />{net.data?.network ?? "…"} · chain id {net.data?.chainId ?? "…"}
         </div>
         <div style={{ fontSize: 12.5, color: "var(--dim)", marginTop: 6 }}>{net.data ? `Head ${net.data.headBlock !== null ? "#" + net.data.headBlock : "unknown"} · ingestion ${net.data.ingestion}` : ""}</div>
         <button className="btn secondary small" style={{ marginTop: 12 }} disabled={testing} onClick={testNet}>{testing ? "Testing…" : "Test connection"}</button>

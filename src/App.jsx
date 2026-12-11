@@ -8,6 +8,9 @@ import Playground from "./pages/Playground.jsx";
 import Pitch from "./pages/Pitch.jsx";
 import Arena from "./pages/Arena.jsx";
 import Registry from "./pages/Registry.jsx";
+import Support from "./pages/Support.jsx";
+import Status from "./pages/Status.jsx";
+import { Privacy, Terms } from "./pages/Legal.jsx";
 
 const routes = {
   "/": Landing,
@@ -18,6 +21,10 @@ const routes = {
   "/pitch": Pitch,
   "/arena": Arena,
   "/registry": Registry,
+  "/support": Support,
+  "/status": Status,
+  "/privacy": Privacy,
+  "/terms": Terms,
 };
 
 export default function App() {

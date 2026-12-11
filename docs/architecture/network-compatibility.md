@@ -108,8 +108,8 @@ So the original mainnet cannot host what PortalOps watches. There is also a **th
 | Contracts module | Current: `uploadCode`, storage deposits (0.06 POT per byte), ink! 5 |
 | Public EVM JSON-RPC | **None found.** The node answers `eth_*` with "Method not found", and no EVM adapter address is published |
 
-What this does and does not mean: PortalOps' native (ink!) reader could follow V3 Live today. Its Solidity side needs an EVM JSON-RPC, which we have not found for
-that chain. We have **not** deployed or run anything on it, and Portaldot has not told us whether V3 Live is the network it calls mainnet.
+What this does and does not mean: PortalOps follows V3 Live with its native (ink!) reader. Create a project on **Portaldot V3 Live** and add a Rust contract by its SS58 address and metadata file. The Solidity side needs an EVM JSON-RPC, which we have not found for
+that chain, so a V3 Live project takes Rust contracts only. Portaldot has not told us whether V3 Live is the network it calls mainnet.
 Everything else on this page, and in Portaldot's developer documentation, describes the V3 **testnet**.
 
 To check any network yourself, read-only, in a few seconds:

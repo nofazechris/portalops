@@ -1,6 +1,6 @@
 // Shared domain types. Kept free of runtime code so every package can import them.
 
-export type NetworkId = "portaldot-v3-testnet";
+export type NetworkId = "portaldot-v3-testnet" | "portaldot-v3-live";
 
 /**
  * Honest chain-status vocabulary (PRD principle 7). "finalized" is only ever set from the network's own finality signal.

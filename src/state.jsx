@@ -104,7 +104,7 @@ export function SessionProvider({ children }) {
       async loginMfa(challenge, code) { const r = await api.loginMfa(challenge, code); setUser(r.user); await refreshProjects(); return r.user; },
       async signup(email, password) { const r = await api.signup(email, password); setUser(r.user); setProjects([]); setProjectIdState(null); return r.user; },
       async logout() { await api.logout().catch(() => {}); setUser(null); setProjects([]); setProjectId(null); },
-      async createProject(name, description) { const p = await api.createProject({ name, description: description || undefined }); await refreshProjects(); setProjectId(p.id); return p; },
+      async createProject(name, description, networkId) { const p = await api.createProject({ name, description: description || undefined, networkId }); await refreshProjects(); setProjectId(p.id); return p; },
     };
   }, [user, projects, projectId, demoId, bootError, setProjectId, refreshProjects, refreshUser]);
 

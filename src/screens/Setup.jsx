@@ -70,13 +70,14 @@ function Choice({ selected, onSelect, title, tag, tagTone, children }) {
 function WatchStep({ projectId, contracts, reloadContracts, onWatching, watching }) {
   const { data: featured, error: featErr } = useApi(() => api.featured(), []);
   const { data: examples } = useApi(() => api.examples(), []);
-  const [pick, setPick] = useState(null); // featured id | "own"
-  const [own, setOwn] = useState({ address: "", exampleId: "", abi: "", startBlock: "", type: "evm" });
+  const inkOnly = useSession().project?.networkId === "portaldot-v3-live"; // the ready-made contracts live on the testnet
+  const [pick, setPick] = useState(inkOnly ? "own" : null); // featured id | "own"
+  const [own, setOwn] = useState({ address: "", exampleId: "", abi: "", startBlock: "", type: inkOnly ? "ink" : "evm" });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
   const fe = fieldErrors(problem);
 
-  useEffect(() => { if (!pick && featured?.length) setPick(featured[0].id); }, [featured, pick]);
+  useEffect(() => { if (!inkOnly && !pick && featured?.length) setPick(featured[0].id); }, [featured, pick, inkOnly]);
 
   async function start() {
     setBusy(true); setProblem(null);
@@ -113,7 +114,7 @@ function WatchStep({ projectId, contracts, reloadContracts, onWatching, watching
   return (
     <div>
       <h2 className="h2">What do you want to watch?</h2>
-      <Explain>PortalOps watches a contract on the Portaldot testnet and tells your app whenever something happens on it. Pick one to start with. You can add more any time.</Explain>
+      <Explain>PortalOps watches a contract on {inkOnly ? "Portaldot V3 Live" : "the Portaldot testnet"} and tells your app whenever something happens on it. Pick one to start with. You can add more any time.</Explain>
       <Glossary />
 
       {watching && (
@@ -127,7 +128,7 @@ function WatchStep({ projectId, contracts, reloadContracts, onWatching, watching
 
       <div className="qs-choices">
         {featErr && <Alert tone="warn" title="Couldn't load the ready-made contracts">You can still add your own contract below.</Alert>}
-        {featured?.map((f) => (
+        {!inkOnly && featured?.map((f) => (
           <Choice key={f.id} selected={pick === f.id} onSelect={() => setPick(f.id)} title={f.title} tag={f.origin === "ours" ? "Deployed by us" : "Real, other team"} tagTone={f.origin === "ours" ? "accent" : ""}>
             <span className="qs-blurb">{f.blurb}</span>
             <span className="qs-meta mono">{shortHash(f.address, 10, 6)} · you'll see: {f.events.join(", ")}</span>
@@ -135,7 +136,7 @@ function WatchStep({ projectId, contracts, reloadContracts, onWatching, watching
           </Choice>
         ))}
         <Choice selected={pick === "own"} onSelect={() => setPick("own")} title="My own contract" tag="Advanced">
-          <span className="qs-blurb">Paste the address of a contract on the Portaldot testnet.</span>
+          <span className="qs-blurb">Paste the address of {inkOnly ? "a Rust (ink!) contract on Portaldot V3 Live" : "a contract on the Portaldot testnet"}.</span>
         </Choice>
       </div>
 
@@ -153,7 +154,7 @@ function WatchStep({ projectId, contracts, reloadContracts, onWatching, watching
             </Field>
           )}
           {!(own.type === "evm" && own.exampleId) && (
-            <ContractSource type={own.type} setType={(t) => setOwn((o) => ({ ...o, type: t, exampleId: t === "ink" ? "" : o.exampleId }))} text={own.abi} setText={(v) => setOwn((o) => ({ ...o, abi: v }))} error={fe.abi} />
+            <ContractSource inkOnly={inkOnly} type={own.type} setType={(t) => setOwn((o) => ({ ...o, type: t, exampleId: t === "ink" ? "" : o.exampleId }))} text={own.abi} setText={(v) => setOwn((o) => ({ ...o, abi: v }))} error={fe.abi} />
           )}
           <Field label="Start from block (optional)" error={fe.startBlock} hint="Capture history from this block. Leave empty for roughly the last 1,000 blocks.">
             <input className="input mono" inputMode="numeric" value={own.startBlock} onChange={(e) => setOwn({ ...own, startBlock: e.target.value })} />

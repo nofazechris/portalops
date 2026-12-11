@@ -40,6 +40,10 @@ const qs = (params) => {
 
 export const api = {
   publicStatus: () => request("GET", "/public/status"),
+  health: () => request("GET", "/health"),
+  liveStatus: () => request("GET", "/public/live-status"),
+  support: (body) => request("POST", "/support", body),
+  mySupport: () => request("GET", "/support"),
   examples: () => request("GET", "/examples"),
   example: (id) => request("GET", `/examples/${encodeURIComponent(id)}`),
   featured: () => request("GET", "/examples/featured"),

@@ -39,3 +39,16 @@ export function resetPasswordMessage(to: string, link: string, ttlMinutes: numbe
   });
   return { to, subject: "Reset your PortalOps password", text, html };
 }
+
+/** Tells the operator that someone wrote in through the Support page. Everything the sender typed is escaped and kept as plain text. */
+export function supportRequestMessage(to: string, r: { reference: string; email: string; category: string; subject: string; message: string }): EmailMessage {
+  const subject = `[PortalOps ${r.reference}] ${r.category}: ${r.subject}`.replace(/[\r\n]+/g, " ").slice(0, 180);
+  const text = `Support message ${r.reference}\nFrom: ${r.email}\nTopic: ${r.category}\nSubject: ${r.subject}\n\n${r.message}\n\nAnswer it with: npm run support -- reply ${r.reference} "your answer"\n`;
+  return { to, subject, text, html: `<pre style="white-space:pre-wrap;font-family:monospace">${esc(text)}</pre>` };
+}
+
+/** The answer to a support message, sent to the person who asked. */
+export function supportReplyMessage(to: string, r: { reference: string; subject: string; reply: string }): EmailMessage {
+  const text = `Re: ${r.subject} (${r.reference})\n\n${r.reply}\n\nPortalOps support\n`;
+  return { to, subject: `Re: ${r.subject} [${r.reference}]`.replace(/[\r\n]+/g, " ").slice(0, 180), text, html: `<pre style="white-space:pre-wrap;font-family:sans-serif">${esc(text)}</pre>` };
+}

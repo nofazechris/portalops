@@ -71,10 +71,19 @@ contact the outside (replay, test delivery, contract test). The SDK retries `GET
 **Public.** Readiness. `200` when the worker has reported within the last 120 s; otherwise `503 worker_unavailable` (`details.status` is `stale` or `never`). Point load-balancer checks here.
 
 ### GET /api/v1/networks
-**Public.** Supported networks: `[{ "id": "portaldot-v3-testnet", "label", "runtime": "evm", "evmChainId": 420420777, "rpcUrl" }]`. `rpcUrl` is the public RPC the server reads, so a browser can check events against the chain itself (see "Verify against the chain"); it is left out when the server has none configured.
+**Public.** Supported networks: `[{ "id": "portaldot-v3-testnet", "label", "runtime": "evm", "evmChainId": 420420777, "rpcUrl" }, { "id": "portaldot-v3-live", "label", "runtime": "ink", "evmChainId": 780780777 }]`. The second is listed only when the server has Portaldot V3 Live turned on; a project on it takes Rust (ink!) contracts only. `rpcUrl` is the public RPC the server reads, so a browser can check events against the chain itself (see "Verify against the chain"); it is left out when the server has none configured.
 
 ### GET /api/v1/public/status
 **Public.** `{ network, connection: "connected" | "disconnected" | "wrong_chain", headBlock, checkedAt, worker, demo }`. `headBlock` is `null` when the chain is unreachable: it is never invented.
+
+### GET /api/v1/public/live-status
+**Public.** Portaldot V3 Live: `{ available, network, connection, headBlock, checkedAt }`. `available` is `false` when the server has V3 Live turned off. Cached for 30 seconds.
+
+### POST /api/v1/support
+**Public, rate-limited** (5 per hour per address, 200 per day in all). Writes to support: `{ email, category: "question" | "problem" | "account" | "business" | "security" | "other", subject, message }` (a hidden `website` field is a bot trap). Returns `201 { reference }` such as `PO-3F9A1C2B`. A signed-in sender's message is linked to their account.
+
+### GET /api/v1/support
+The signed-in user's own support messages, newest first: `[{ reference, email, category, subject, message, status: "open" | "answered" | "closed", reply, createdAt, updatedAt }]`.
 
 ### GET /api/v1/examples
 **Public.** The example contract catalog: `[{ id, title, tagline, category, contractName, events: [{ name, meaning }] }]`. See [Contracts and examples](../guides/contracts-and-examples.md).

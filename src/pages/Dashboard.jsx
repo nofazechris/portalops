@@ -46,11 +46,14 @@ function NewProjectModal({ onClose, onCreated, isFirst }) {
   const { createProject } = useSession();
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
+  const [networkId, setNetworkId] = useState("portaldot-v3-testnet");
+  const [networks, setNetworks] = useState([]);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { api.networks().then(setNetworks).catch(() => setNetworks([])); }, []);
   async function submit(e) {
     e.preventDefault(); setBusy(true); setErr(null);
-    try { await createProject(name.trim(), desc.trim()); onClose(); onCreated?.(); } catch (x) { setErr(x); setBusy(false); }
+    try { await createProject(name.trim(), desc.trim(), networkId); onClose(); onCreated?.(); } catch (x) { setErr(x); setBusy(false); }
   }
   return (
     <Modal title={isFirst ? "Create your first project" : "Create project"} onClose={onClose}>
@@ -58,7 +61,11 @@ function NewProjectModal({ onClose, onCreated, isFirst }) {
       <form noValidate onSubmit={submit}>
         <Field label="Project name" error={err?.details?.find((d) => d.path === "name")?.message}><input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /></Field>
         <Field label="Description (optional)"><input className="input" value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={500} /></Field>
-        <Field label="Network"><input className="input" value="Portaldot V3.0 Testnet" disabled /></Field>
+        <Field label="Network" hint={networkId === "portaldot-v3-live" ? "Rust (ink!) contracts only, for now. A project's network cannot be changed later." : "Solidity and Rust (ink!) contracts. A project's network cannot be changed later."}>
+          <select className="select" value={networkId} onChange={(e) => setNetworkId(e.target.value)}>
+            {(networks.length ? networks : [{ id: "portaldot-v3-testnet", label: "Portaldot V3.0 Testnet" }]).map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+          </select>
+        </Field>
         {err && !err.details && <div className="field-error" style={{ marginBottom: 10 }}>{err.message}</div>}
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
           <button type="button" className="btn secondary" onClick={onClose}>Cancel</button>
@@ -233,7 +240,7 @@ export default function Dashboard() {
           <div className="topbar-right">
             <span className="net-pill" title={net.data?.rpcError ?? ""}>
               <span className={"dot " + dot} style={dot === "green" ? undefined : { boxShadow: "none", animation: "none" }} />
-              Portaldot V3.0 Testnet · {connLabel}
+              {net.data?.network ?? (project?.networkId === "portaldot-v3-live" ? "Portaldot V3 Live" : "Portaldot V3.0 Testnet")} · {connLabel}
             </span>
             <span style={{ width: 1, height: 22, background: "#242424" }} />
             {user ? (
@@ -243,6 +250,7 @@ export default function Dashboard() {
                   <div className="dropdown" style={{ left: "auto", right: 0 }} role="menu">
                     <div style={{ padding: "8px 10px", fontSize: 12.5, color: "var(--muted)" }}>{user.email ?? `${user.walletAddress.slice(0, 8)}…${user.walletAddress.slice(-6)}`}</div>
                     <div className="sep" />
+                    <Link className="item" href="/support">Help &amp; support</Link>
                     <button className="item" onClick={async () => { await logout(); navigate("/"); }}>Sign out</button>
                   </div>
                 )}
