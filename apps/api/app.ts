@@ -13,7 +13,7 @@ import { clearedSessionCookie, dummyHash, hashPassword, hashToken, newSessionTok
 import { resetPasswordMessage, verifyEmailMessage, supportRequestMessage } from "../../packages/email/templates.ts";
 import type { SupportRequest } from "../../packages/database/records.ts";
 import type { EmailSender } from "../../packages/email/index.ts";
-import { ApiError, clientIp, parseCookies, parseJsonBody, RateLimiter, readRaw, Router, sendJson, MAX_BODY_BYTES, type Ctx, type Limiter } from "./http.ts";
+import { ApiError, clientIp, proxiedClientIp, parseCookies, parseJsonBody, RateLimiter, readRaw, Router, sendJson, MAX_BODY_BYTES, type Ctx, type Limiter } from "./http.ts";
 import { SharedRateLimiter } from "./shared-limiter.ts";
 import { buildEvidence, diagnoseRules, explainWithModel } from "../../packages/diagnostics/diagnose.ts";
 import { cleanNote, type PingSender } from "../../packages/chain-adapters/pinger.ts";
@@ -73,6 +73,8 @@ export interface AppConfig {
   receiverTimeoutHoldMs?: number;
   /** Number of reverse proxies in front of the API (0 = none; X-Forwarded-For is ignored). */
   trustedProxyHops?: number;
+  /** Shared with our own front proxy, which may then name the visitor. Absent = such headers are ignored. */
+  proxySecret?: string | null;
   maxProjectsPerUser: number;
   now?: () => Date;
   /** Browser-facing origin; used to build the links in emails and the GitHub callback. */
@@ -1449,7 +1451,7 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
   };
 
   return async (req, res) => {
-    const ip = clientIp(req, config.trustedProxyHops ?? 0);
+    const ip = proxiedClientIp(req, config.proxySecret) ?? clientIp(req, config.trustedProxyHops ?? 0);
     const reply = (status: number, payload: unknown, headers: Record<string, string | string[]> = {}) => sendJson(res, status, payload, headers);
     try {
       const url = new URL(req.url ?? "/", "http://localhost");

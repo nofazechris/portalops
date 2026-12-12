@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -133,6 +135,19 @@ export function clientIp(req: IncomingMessage, trustedProxyHops: number): string
   if (trustedProxyHops <= 0) return socketIp;
   const parts = String(req.headers["x-forwarded-for"] ?? "").split(",").map((p) => p.trim()).filter(Boolean);
   return parts.length >= trustedProxyHops ? parts[parts.length - trustedProxyHops] : socketIp;
+}
+
+/**
+ * A front proxy that we run (deploy/cloudflare-worker) names the visitor in a header and proves it is ours with a shared secret.
+ * Without the secret the header is worthless, so someone calling the app directly cannot pick their own address to dodge limits.
+ */
+export function proxiedClientIp(req: IncomingMessage, secret: string | null | undefined): string | null {
+  if (!secret) return null;
+  const given = req.headers["x-portalops-proxy-secret"];
+  const ip = String(req.headers["x-portalops-client-ip"] ?? "").trim();
+  if (typeof given !== "string" || !isIP(ip)) return null;
+  const digest = (s: string) => createHash("sha256").update(s).digest();
+  return timingSafeEqual(digest(given), digest(secret)) ? ip : null;
 }
 
 export function sendJson(res: ServerResponse, status: number, payload: unknown, headers: Record<string, string | string[]> = {}): void {

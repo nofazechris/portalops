@@ -45,6 +45,9 @@ services:
         generateValue: true
       - key: PORT
         value: "8787"
+      # Only with the Cloudflare Worker front door (deploy/cloudflare-worker): the same value as its PROXY_SECRET.
+      - key: PORTALOPS_PROXY_SECRET
+        sync: false
       - key: PORTALOPS_TRUSTED_PROXY_HOPS
         value: "1"
       - key: PORTALDOT_EVM_RPC_URL

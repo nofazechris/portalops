@@ -5,6 +5,7 @@ deployed continuously from `main`.
 
 ## Unreleased
 
+- **A second front door through Cloudflare** (`deploy/cloudflare-worker`): a small Worker that forwards to the app, for networks that cannot reach the Render address. The app trusts the visitor address it reports only with the shared `PORTALOPS_PROXY_SECRET`.
 - **Portaldot V3 Live support.** A project can now choose Portaldot V3 Live (`wss://live-v3-node.portaldot.dev`, chain id 780780777) as its network. It watches Rust (ink!) contracts there through the native node; the node is recognised by its genesis block and is only connected to when a project uses it, and a testnet outage no longer stops V3 Live projects. Solidity stays on the testnet (no public EVM RPC is known for V3 Live). Events from it carry `network: "portaldot-v3-live"`. `PORTALDOT_LIVE_NATIVE_RPC_URL=""` turns it off.
 - **Support and policies.** A Support page (`/support`) with quick answers and a contact form: messages are stored, announced by email when `PORTALOPS_SUPPORT_EMAIL` is set, and answered with `npm run support`; signed-in senders see the answer in the app. Also `/status` (live API, worker and chain state), `/privacy` and `/terms`, written from what the software really stores. These are plain-language drafts, not legal advice.
 - **`scripts/deploy-ink/mainnet.mjs`**: deploys the ink! `PortalPing` contract to a chosen network. Without `--send` it only simulates (and reports the exact deposit); with it, it asks for the secret phrase in the terminal (hidden, never stored), shows the cost and waits for you to type DEPLOY.

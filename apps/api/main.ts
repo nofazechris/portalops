@@ -31,6 +31,9 @@ const NETWORK_ID = "portaldot-v3-testnet";
 const API_PUBLIC_URL = process.env.PORTALOPS_API_PUBLIC_URL || `http://127.0.0.1:${PORT}`;
 const ALLOW_PRIVATE = process.env.PORTALOPS_ALLOW_PRIVATE_WEBHOOK_TARGETS === "1";
 const TRUSTED_PROXY_HOPS = Number(process.env.PORTALOPS_TRUSTED_PROXY_HOPS || 0);
+// Shared with our own front proxy (deploy/cloudflare-worker). A short value would be guessable, so it is not accepted.
+const PROXY_SECRET = (process.env.PORTALOPS_PROXY_SECRET || "").trim();
+if (PROXY_SECRET && PROXY_SECRET.length < 32) console.error("PORTALOPS_PROXY_SECRET ignored: use at least 32 characters.");
 
 // Safety interlock: private/loopback webhook targets are a local-development convenience. They are also the SSRF hole the
 // guard exists to close, so refuse to run with them on when the app is configured as a public https deployment.
@@ -112,6 +115,7 @@ const handler = createApp({
     allowPrivateWebhookTargets: ALLOW_PRIVATE,
     receiverBaseUrl: API_PUBLIC_URL,
     trustedProxyHops: TRUSTED_PROXY_HOPS,
+    proxySecret: PROXY_SECRET.length >= 32 ? PROXY_SECRET : null,
     // Model-written explanations of failed deliveries: only when the operator provides an Anthropic key.
     pinger,
     demoPingsPerDay: Number(process.env.PORTALOPS_DEMO_PINGS_PER_DAY || 30),

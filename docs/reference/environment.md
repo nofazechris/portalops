@@ -34,6 +34,7 @@ settings (or `.env.production` with docker compose). Values already set in the r
 | `PORTALOPS_API_HOST` | `127.0.0.1` | Interface to listen on. Containers set `0.0.0.0` and sit behind a TLS-terminating proxy |
 | `PORTALOPS_PUBLIC_URL` | `http://localhost:5173` | The browser-facing origin. If it starts with `https://` the session cookie is `Secure` and HSTS is sent; it is also an allowed origin for browser writes |
 | `PORTALOPS_API_PUBLIC_URL` | `http://127.0.0.1:<port>` | Where the **worker** reaches the API; used to build built-in test receiver URLs. In production it must be a public https URL the worker can reach (it is validated like any webhook target) |
+| `PORTALOPS_PROXY_SECRET` | unset | At least 32 characters, shared with our own front proxy (the Cloudflare Worker in `deploy/cloudflare-worker`). A request carrying it may name the visitor's address for rate limiting; without it that header is ignored. |
 | `PORTALOPS_TRUSTED_PROXY_HOPS` | `0` | How many reverse proxies sit in front of the API. `0` ignores `X-Forwarded-For` completely (spoof-proof); `1` trusts the last hop. Wrong values break per-IP rate limiting |
 | `PORTALOPS_STATIC_DIR` | unset | If set, the API also serves the built web app from this folder (the Docker image sets it to `dist`) |
 | `PORTALOPS_ALLOW_PRIVATE_WEBHOOK_TARGETS` | unset | `1` allows webhooks to loopback and private addresses over http. **Development only**: the API refuses to start with it on an https deployment |
