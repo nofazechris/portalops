@@ -23,6 +23,8 @@ import { verifyEventAgainstChain } from "../../packages/event-engine/chain-check
 import { normalizeEvmLog } from "../../packages/event-engine/normalize.ts";
 import { inkEventNames, loadInkAbi, looksLikeInkMetadata } from "../../packages/event-engine/ink.ts";
 import { LIVE_NETWORK_ID, type InkNetwork } from "../../packages/chain-adapters/ink-network.ts";
+import { PLAN_LIMITS, formatPot, subscriptionAt, type BillingConfig, type Plan } from "../../packages/billing/plans.ts";
+import { paymentCursor } from "../worker/payments.ts";
 import { hashRecoveryCode, newRecoveryCodes, newTotpSecret, otpauthUri, verifyTotp } from "./totp.ts";
 import { checkChallenge, isPlaceholderEmail, issueChallenge, verifyWalletSignature, walletPlaceholderEmail, type WalletPurpose } from "./wallet-auth.ts";
 import { NATIVE_NETWORK } from "../worker/ingest-native.ts";
@@ -76,6 +78,8 @@ export interface AppConfig {
   /** Shared with our own front proxy, which may then name the visitor. Absent = such headers are ignored. */
   proxySecret?: string | null;
   maxProjectsPerUser: number;
+  /** Paid plans in POT (see packages/billing). Absent = no plans and no plan limits. */
+  billing?: BillingConfig | null;
   now?: () => Date;
   /** Browser-facing origin; used to build the links in emails and the GitHub callback. */
   publicUrl?: string;
@@ -983,13 +987,48 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
     return { available: true, network: deps.live.label, connection: live.headBlock === null ? "disconnected" : "connected", headBlock: live.headBlock, checkedAt: now().toISOString() };
   }, "none");
 
+  // --------------------------------------------------------------- plans
+  /** The plan an account is on now, or null when this server sells no plans. Claims any payment already seen from the account's wallet. */
+  async function planOf(userId: string) {
+    if (!config.billing) return null;
+    const user = await store.getUser(userId);
+    if (user?.walletAddress) await store.claimPayments(userId, user.walletAddress, now().toISOString());
+    const paid = (await store.listPaymentsByUser(userId)).flatMap((x) => (x.plan && x.price && x.creditedAt ? [{ plan: x.plan, amount: BigInt(x.amount), price: BigInt(x.price), creditedAt: x.creditedAt }] : []));
+    return subscriptionAt(paid, now());
+  }
+  const planName = (p: Plan) => p[0].toUpperCase() + p.slice(1);
+
+  router.add("GET", "/api/v1/billing", async (ctx) => {
+    sessionOnly(ctx);
+    const userId = requireUser(ctx);
+    const billing = config.billing;
+    if (!billing) return { enabled: false };
+    const current = (await planOf(userId))!;
+    const user = (await store.getUser(userId))!;
+    const seen = await store.getCursorUpdatedAt(paymentCursor(billing.address), LIVE_NETWORK_ID);
+    const price = { free: "0", builder: formatPot(billing.prices.builder), team: formatPot(billing.prices.team) };
+    return {
+      enabled: true,
+      network: "Portaldot V3 Live",
+      address: billing.address,
+      wallet: user.walletAddress,
+      current,
+      plans: (["free", "builder", "team"] as const).map((id) => ({ id, name: planName(id), pricePot: price[id], ...PLAN_LIMITS[id] })),
+      payments: (await store.listPaymentsByUser(userId)).slice(0, 20).map((x) => ({ amountPot: formatPot(BigInt(x.amount)), plan: x.plan, block: x.block, paidAt: x.paidAt })),
+      lastCheckedAt: seen,
+    };
+  });
+
   // --------------------------------------------------------------- projects
   router.add("POST", "/api/v1/projects", async (ctx) => {
     sessionOnly(ctx);
     const userId = requireUser(ctx);
     const body = parse(schemas.project, ctx.body);
     if (body.networkId === LIVE_NETWORK_ID && !deps.live) throw new ApiError(422, "validation_failed", "The request is not valid.", [{ path: "networkId", message: "This server is not set up for V3 Live." }]);
-    if ((await store.listProjectsByOwner(userId)).length >= config.maxProjectsPerUser) throw new ApiError(409, "project_limit", `You can have up to ${config.maxProjectsPerUser} projects.`);
+    const owned = (await store.listProjectsByOwner(userId)).length;
+    if (owned >= config.maxProjectsPerUser) throw new ApiError(409, "project_limit", `You can have up to ${config.maxProjectsPerUser} projects.`);
+    const sub = await planOf(userId);
+    if (sub && owned >= PLAN_LIMITS[sub.plan].projects) throw new ApiError(409, "plan_limit", `The ${planName(sub.plan)} plan allows ${PLAN_LIMITS[sub.plan].projects} projects. Open Plan in the dashboard to upgrade.`);
     const p = await store.createProject({ ownerId: userId, name: body.name, description: body.description ?? null, networkId: body.networkId });
     await store.audit("project.create", userId, p.id, { name: p.name });
     return { __status: 201, data: p };
@@ -1068,6 +1107,8 @@ export function createApp(deps: AppDeps): (req: IncomingMessage, res: ServerResp
     if (JSON.stringify(body.abi ?? []).length > 524_288) throw new ApiError(422, "validation_failed", "The ABI or metadata is too large (512 KiB max).");
     const invalid = (path: string, message: string) => new ApiError(422, "validation_failed", "The request is not valid.", [{ path, message }]);
     let address = body.address;
+    const sub = p.ownerId ? await planOf(p.ownerId) : null;
+    if (sub && (await store.listContracts(p.id)).filter((c) => c.status === "active").length >= PLAN_LIMITS[sub.plan].contractsPerProject) throw new ApiError(409, "plan_limit", `The ${planName(sub.plan)} plan allows ${PLAN_LIMITS[sub.plan].contractsPerProject} contracts in a project. Open Plan in the dashboard to upgrade.`);
     if (p.networkId === LIVE_NETWORK_ID && body.type !== "ink") throw invalid("type", "Portaldot V3 Live has no public EVM RPC yet, so only Rust (ink!) contracts can be watched there.");
     if (body.type === "ink") {
       // An ink! (Rust) contract on the native runtime: an SS58 address and the contract metadata file that cargo-contract writes.

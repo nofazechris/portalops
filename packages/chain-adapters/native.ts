@@ -30,7 +30,14 @@ export interface RawInkEvent {
 }
 
 /** What the native ingestion needs from a chain. Implemented by PolkadotNativeChain and by test fakes. */
+/** A successful transfer of the native token (the event only exists when the money really moved). */
+export interface NativeTransfer { from: string; amount: bigint; blockNumber: number; blockHash: string; eventIndex: number; at: string }
+
 export interface NativeChain {
+  /** Decimals of the native token, as the chain reports them. */
+  decimals?(): number | null;
+  /** Transfers received by `recipient` in blocks [from, to]. */
+  getTransfersTo?(from: number, to: number, recipient: string): Promise<NativeTransfer[]>;
   /** Identifies the chain (genesis hash), part of every native event id. */
   readonly genesisHash: string;
   getHead(): Promise<BlockRef>;
@@ -161,7 +168,8 @@ export class PolkadotNativeChain implements NativeChain {
    * so every block's events can be reconstructed from the listed ones, and only blocks whose events contain a ContractEmitted cost any
    * further requests.
    */
-  async getContractEvents(from: number, to: number, contracts?: Set<string>): Promise<RawInkEvent[]> {
+  /** The event records of every block in [from, to], as runs of consecutive blocks that share the same records. */
+  private async eventRuns(from: number, to: number) {
     const hashAt = async (n: number) => {
       const h = await this.call<string | null>("chain_getBlockHash", [n]);
       if (!h) throw new Error(`Block ${n} has no hash yet`);
@@ -194,15 +202,20 @@ export class PolkadotNativeChain implements NativeChain {
     const sets: { number: number; records: any[] }[] = [];
     for (const n of numbered) sets.push({ number: n.number, records: await this.decodeRecords(n.value) });
 
+    const runs = sets.map((s, i) => ({ records: s.records, first: Math.max(from, s.number), last: Math.min(to, i + 1 < sets.length ? sets[i + 1].number - 1 : to) }));
+    return { runs, hFrom, hTo, hashAt: async (n: number) => (n === from ? hFrom : n === to ? hTo : await hashAt(n)) };
+  }
+
+  async getContractEvents(from: number, to: number, contracts?: Set<string>): Promise<RawInkEvent[]> {
+    const { runs, hashAt } = await this.eventRuns(from, to);
     const out: RawInkEvent[] = [];
-    for (let i = 0; i < sets.length; i++) {
+    for (const run of runs) {
       const found: { idx: number; r: any }[] = [];
-      sets[i].records.forEach((r: any, idx: number) => { if (r.event.section === "contracts" && r.event.method === "ContractEmitted") found.push({ idx, r }); });
+      run.records.forEach((r: any, idx: number) => { if (r.event.section === "contracts" && r.event.method === "ContractEmitted") found.push({ idx, r }); });
       const wanted = found.filter(({ r }) => !contracts || contracts.has(r.event.data[0].toString()));
       if (!wanted.length) continue;
-      const last = Math.min(to, i + 1 < sets.length ? sets[i + 1].number - 1 : to);
-      for (let n = Math.max(from, sets[i].number); n <= last; n++) { // every block up to the next change has these same events
-        const hash = n === from ? hFrom : n === to ? hTo : await hashAt(n);
+      for (let n = run.first; n <= run.last; n++) { // every block up to the next change has these same events
+        const hash = await hashAt(n);
         const body = await this.call<{ block: { extrinsics: string[] } }>("chain_getBlock", [hash]);
         for (const { idx, r } of wanted) {
           const exIdx = r.phase.isApplyExtrinsic ? (r.phase.asApplyExtrinsic.toNumber() as number) : null;
@@ -221,6 +234,33 @@ export class PolkadotNativeChain implements NativeChain {
       }
     }
     return out.sort((a, b) => a.blockNumber - b.blockNumber || a.eventIndex - b.eventIndex);
+  }
+
+  decimals(): number | null { return this.registry?.chainDecimals?.[0] ?? null; }
+
+  async getTransfersTo(from: number, to: number, recipient: string): Promise<NativeTransfer[]> {
+    const target = this.lib.u8aToHex(this.lib.decodeAddress(recipient));
+    const { runs, hashAt } = await this.eventRuns(from, to);
+    // Timestamp.Now: twox128("Timestamp") ++ twox128("Now"), a u64 of milliseconds, little-endian.
+    const nowKey = this.lib.u8aToHex(this.lib.u8aConcat(this.lib.xxhashAsU8a("Timestamp", 128), this.lib.xxhashAsU8a("Now", 128)));
+    const out: NativeTransfer[] = [];
+    for (const run of runs) {
+      const found: { idx: number; from: string; amount: bigint }[] = [];
+      run.records.forEach((r: any, idx: number) => {
+        if (r.event.section !== "balances" || r.event.method !== "Transfer") return;
+        if (this.lib.u8aToHex(this.lib.decodeAddress(r.event.data[1].toString())) !== target) return;
+        found.push({ idx, from: r.event.data[0].toString(), amount: BigInt(r.event.data[2].toString()) });
+      });
+      if (!found.length) continue;
+      for (let n = run.first; n <= run.last; n++) {
+        const hash = await hashAt(n);
+        const stamp = await this.call<string | null>("state_getStorage", [nowKey, hash]);
+        if (!stamp) throw new Error(`Block ${n} has no timestamp`);
+        const ms = this.lib.hexToU8a(stamp).reduceRight((acc: bigint, byte: number) => (acc << 8n) | BigInt(byte), 0n);
+        for (const f of found) out.push({ from: f.from, amount: f.amount, blockNumber: n, blockHash: hash, eventIndex: f.idx, at: new Date(Number(ms)).toISOString() });
+      }
+    }
+    return out;
   }
 
   /** Contracts.ContractInfoOf(account): twox128("Contracts") ++ twox128("ContractInfoOf") ++ twox64(account) ++ account. */

@@ -14,6 +14,7 @@ export function Privacy() {
 
         <h2>What we keep</h2>
         <ul>
+          <li><b>Plan payments.</b> If you pay for a plan, the sending wallet address, the amount and the block of the transfer. These are also public on the chain.</li>
           <li><b>Your account.</b> The email address you sign up with (or the one GitHub gives us), a one-way scrypt hash of your password (never the password itself), your GitHub id and username if you use GitHub, and your wallet's public address if you use a wallet. If you turn on two-factor sign-in, the secret is stored encrypted and recovery codes are stored hashed.</li>
           <li><b>Your projects.</b> Contract addresses, the ABI or metadata you upload, the events we read from the public chain, your webhook addresses, and your webhook signing secrets (stored encrypted). API keys are stored only as hashes: we cannot show one again after you create it.</li>
           <li><b>Deliveries.</b> For each webhook attempt: when, the status code, and a short, sanitised copy of your server's answer, so you can debug it.</li>
@@ -71,6 +72,9 @@ export function Terms() {
           <li>Do not put passwords, secret phrases or other people's private data in messages, project names or contract metadata.</li>
         </ul>
         <p>We may limit or suspend access that harms the service or other people.</p>
+
+        <h2>Paid plans</h2>
+        <p>Where plans are open, you pay by sending POT on Portaldot V3 Live from the wallet linked to your account to the address shown on the Plan page. A plan runs for the time that amount buys, and does not renew by itself. Transfers on a blockchain cannot be reversed. If you paid and your plan did not change, or you think you should be refunded, write to <Link href="/support">Support</Link>.</p>
 
         <h2>No guarantees</h2>
         <p>The service is provided as it is, with no promise of uptime, delivery time or completeness. Do not rely on it as the only safeguard for money or safety. Events can arrive late, repeat or, if the chain reorganises, be marked orphaned: build your application for that (the documentation explains how).</p>

@@ -4,7 +4,7 @@ import type {
 } from "../shared-types/index.ts";
 import type { Row, SqlDriver } from "./driver.ts";
 import {
-  redact, type ApiKeyRecord, type AuthTokenKind, type AutomationRecord, type ContractRecord, type ProjectRecord, type UserRecord, type VerifiedContractRecord, type ReceiverMode, type ReceiverRecord, type ReceiverRequestRecord, type SupportRequest } from "./records.ts";
+  redact, type ApiKeyRecord, type AuthTokenKind, type AutomationRecord, type ContractRecord, type ProjectRecord, type UserRecord, type VerifiedContractRecord, type ReceiverMode, type ReceiverRecord, type ReceiverRequestRecord, type SupportRequest, type PaymentRecord } from "./records.ts";
 
 const uid = (prefix: string, len: number) => prefix + randomUUID().replaceAll("-", "").slice(0, len);
 
@@ -747,6 +747,28 @@ export class SqlStore {
   async touchApiKey(id: string, now: Date): Promise<void> {
     const cutoff = new Date(now.getTime() - 60_000).toISOString();
     await this.run("UPDATE api_keys SET last_used_at = ? WHERE id = ? AND (last_used_at IS NULL OR last_used_at < ?)", [now.toISOString(), id, cutoff]);
+  }
+
+  // ------------------------------------------------------------------ payments
+  /** Stores a transfer seen on chain. False when that exact event is already stored. */
+  async recordPayment(p: Omit<PaymentRecord, "id">): Promise<boolean> {
+    const r = await this.run(
+      this.ignore("INSERT OR IGNORE INTO payments (id, network_id, block, event_index, block_hash, from_address, to_address, amount, plan, price, user_id, paid_at, credited_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"),
+      [uid("pay_", 20), p.networkId, p.block, p.eventIndex, p.blockHash, p.fromAddress, p.toAddress, p.amount, p.plan, p.price, p.userId, p.paidAt, p.creditedAt, p.createdAt]);
+    return r.changes === 1;
+  }
+
+  /** Payments seen from a wallet before it was linked to any account now belong to the account that proved it owns the wallet. */
+  async claimPayments(userId: string, fromAddress: string, at: string): Promise<number> {
+    return (await this.run("UPDATE payments SET user_id = ?, credited_at = ? WHERE user_id IS NULL AND from_address = ?", [userId, at, fromAddress])).changes;
+  }
+
+  async listPaymentsByUser(userId: string): Promise<PaymentRecord[]> {
+    return (await this.all("SELECT * FROM payments WHERE user_id = ? ORDER BY block DESC, event_index DESC", [userId])).map((r) => ({
+      id: r.id as string, networkId: r.network_id as string, block: Number(r.block), eventIndex: Number(r.event_index), blockHash: r.block_hash as string,
+      fromAddress: r.from_address as string, toAddress: r.to_address as string, amount: r.amount as string, plan: (r.plan as PaymentRecord["plan"]) ?? null,
+      price: (r.price as string | null) ?? null, userId: (r.user_id as string | null) ?? null, paidAt: r.paid_at as string, creditedAt: (r.credited_at as string | null) ?? null, createdAt: r.created_at as string,
+    }));
   }
 
   // ------------------------------------------------------------------ support

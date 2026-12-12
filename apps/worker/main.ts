@@ -17,6 +17,9 @@ import { describeDatabase, openStore, type ProjectRecord } from "../../packages/
 import { parseKey } from "../../packages/database/secrets.ts";
 import { runDueDeliveries } from "../../packages/webhook-engine/runner.ts";
 import { ingestOnce } from "./ingest.ts";
+import { scanPaymentsOnce } from "./payments.ts";
+import { billingFromEnv } from "../../packages/billing/plans.ts";
+import { canonicalSs58 } from "../../packages/chain-adapters/native.ts";
 import { ingestNativeOnce } from "./ingest-native.ts";
 import type { NativeChain } from "../../packages/chain-adapters/native.ts";
 import { loadServiceEnv } from "../../packages/config/env.ts";
@@ -127,6 +130,33 @@ async function ingestNativeProject(p: ProjectRecord): Promise<number> {
   }
 }
 
+const pause = async (ms: number) => { for (let waited = 0; waited < ms && !stopping; waited += 250) await new Promise((r) => setTimeout(r, 250)); };
+
+// Plan payments are watched beside ingestion, on their own connection, so neither can hold up the other.
+const BILLING = LIVE ? await billingFromEnv(process.env, canonicalSs58) : null;
+async function watchPayments(): Promise<void> {
+  if (!BILLING || !LIVE) return;
+  const net = createInkNetwork(LIVE);
+  console.log(`PortalOps worker · plan payments to ${BILLING.address} on ${LIVE.label}`);
+  let missed = 0;
+  while (!stopping) {
+    let behind = false;
+    try {
+      const r = await scanPaymentsOnce({ chain: await net.chain(), store, billing: BILLING, networkId: LIVE.id });
+      if (r.recorded) console.log(`${new Date().toISOString()} ${r.recorded} plan payment(s) through block #${r.checkedThrough}`);
+      behind = r.behind;
+      missed = 0;
+    } catch (e) {
+      missed++;
+      console.error(`${new Date().toISOString()} payment check failed (${missed}): ${e instanceof Error ? e.message : e}`);
+      await net.reset();
+    }
+    if (!behind) await pause(Math.min(120_000, 12_000 * 2 ** Math.min(missed, 4)));
+  }
+  await net.reset();
+}
+const payments = watchPayments();
+
 let failures = 0;
 while (!stopping) {
   try {
@@ -163,6 +193,7 @@ while (!stopping) {
   const wait = Math.min(60_000, POLL_MS * 2 ** Math.min(failures, 4));
   for (let waited = 0; waited < wait && !stopping; waited += 250) await new Promise((r) => setTimeout(r, 250));
 }
+await payments;
 await (nativeChain as NativeChain | null)?.close();
 await store.close();
 console.log("Worker stopped.");

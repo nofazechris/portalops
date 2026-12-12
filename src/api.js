@@ -44,6 +44,7 @@ export const api = {
   liveStatus: () => request("GET", "/public/live-status"),
   support: (body) => request("POST", "/support", body),
   mySupport: () => request("GET", "/support"),
+  billing: () => request("GET", "/billing"),
   examples: () => request("GET", "/examples"),
   example: (id) => request("GET", `/examples/${encodeURIComponent(id)}`),
   featured: () => request("GET", "/examples/featured"),

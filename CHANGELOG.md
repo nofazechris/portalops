@@ -5,6 +5,7 @@ deployed continuously from `main`.
 
 ## Unreleased
 
+- **Plans paid in POT** on Portaldot V3 Live: send POT from your linked wallet; the worker records the finalized transfer and turns the plan on. Off until the operator sets `PORTALOPS_BILLING_ADDRESS`.
 - **A second front door through Cloudflare** (`deploy/cloudflare-worker`): a small Worker that forwards to the app, for networks that cannot reach the Render address. The app trusts the visitor address it reports only with the shared `PORTALOPS_PROXY_SECRET`.
 - **Portaldot V3 Live support.** A project can now choose Portaldot V3 Live (`wss://live-v3-node.portaldot.dev`, chain id 780780777) as its network. It watches Rust (ink!) contracts there through the native node; the node is recognised by its genesis block and is only connected to when a project uses it, and a testnet outage no longer stops V3 Live projects. Solidity stays on the testnet (no public EVM RPC is known for V3 Live). Events from it carry `network: "portaldot-v3-live"`. `PORTALDOT_LIVE_NATIVE_RPC_URL=""` turns it off.
 - **Support and policies.** A Support page (`/support`) with quick answers and a contact form: messages are stored, announced by email when `PORTALOPS_SUPPORT_EMAIL` is set, and answered with `npm run support`; signed-in senders see the answer in the app. Also `/status` (live API, worker and chain state), `/privacy` and `/terms`, written from what the software really stores. These are plain-language drafts, not legal advice.

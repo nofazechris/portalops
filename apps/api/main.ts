@@ -16,6 +16,8 @@ import { loadServiceEnv } from "../../packages/config/env.ts";
 import { installProcessDiagnostics } from "../../packages/config/diagnostics.ts";
 import { createStaticHandler } from "./static.ts";
 import { createInkNetwork, liveNetworkConfig } from "../../packages/chain-adapters/ink-network.ts";
+import { billingFromEnv } from "../../packages/billing/plans.ts";
+import { canonicalSs58 } from "../../packages/chain-adapters/native.ts";
 import { existsSync } from "node:fs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -121,6 +123,7 @@ const handler = createApp({
     demoPingsPerDay: Number(process.env.PORTALOPS_DEMO_PINGS_PER_DAY || 30),
     ai: process.env.ANTHROPIC_API_KEY ? { apiKey: process.env.ANTHROPIC_API_KEY, model: process.env.PORTALOPS_AI_MODEL || DEFAULT_AI_MODEL } : null,
     maxProjectsPerUser: 20,
+    billing: live ? await billingFromEnv(process.env, canonicalSs58) : null, // plans are paid on V3 Live
     publicUrl: PUBLIC_URL,
     supportEmail: process.env.PORTALOPS_SUPPORT_EMAIL?.trim() || null,
     // Account emails: Resend when RESEND_API_KEY is set, otherwise printed to this log (development only; never in production).

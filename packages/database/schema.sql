@@ -256,3 +256,24 @@ CREATE TABLE IF NOT EXISTS support_requests (
   updated_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS support_requests_user ON support_requests (user_id, created_at);
+
+-- Plan payments seen on chain. One row per transfer to the operator address; user_id is filled when the sending wallet belongs to an account.
+CREATE TABLE IF NOT EXISTS payments (
+  id           TEXT PRIMARY KEY,
+  network_id   TEXT NOT NULL,
+  block        INTEGER NOT NULL,
+  event_index  INTEGER NOT NULL,
+  block_hash   TEXT NOT NULL,
+  from_address TEXT NOT NULL,
+  to_address   TEXT NOT NULL,
+  amount       TEXT NOT NULL,
+  plan         TEXT,
+  price        TEXT,
+  user_id      TEXT,
+  paid_at      TEXT NOT NULL,
+  credited_at  TEXT,
+  created_at   TEXT NOT NULL,
+  UNIQUE (network_id, block, event_index)
+);
+CREATE INDEX IF NOT EXISTS payments_user ON payments (user_id);
+CREATE INDEX IF NOT EXISTS payments_from ON payments (from_address);

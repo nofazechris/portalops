@@ -37,6 +37,9 @@ services:
       - key: GITHUB_CLIENT_SECRET
         sync: false
       # Where messages from the Support page are announced (needs RESEND_API_KEY). Optional: they are stored either way.
+      # Paid plans: the Portaldot V3 Live address that receives POT (your own; keep its secret phrase safe). Unset = no plans, no plan limits.
+      - key: PORTALOPS_BILLING_ADDRESS
+        sync: false
       - key: PORTALOPS_SUPPORT_EMAIL
         sync: false
       # Random 256-bit key that encrypts webhook secrets at rest. Generated once by Render.

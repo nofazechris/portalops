@@ -34,3 +34,20 @@ export interface SupportRequest {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface PaymentRecord {
+  id: string;
+  networkId: string;
+  block: number;
+  eventIndex: number;
+  blockHash: string;
+  fromAddress: string;
+  toAddress: string;
+  amount: string; // planck
+  plan: "builder" | "team" | null; // null: too small to buy anything
+  price: string | null; // planck per 30 days when it was recorded
+  userId: string | null;
+  paidAt: string; // the block time
+  creditedAt: string | null; // when it started counting for the account
+  createdAt: string;
+}

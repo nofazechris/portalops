@@ -11,12 +11,13 @@ import { Events, EventDetail } from "../screens/Events.jsx";
 import { Webhooks, WebhookDetail } from "../screens/Webhooks.jsx";
 import Replay from "../screens/Replay.jsx";
 import AiSetup from "../screens/AiSetup.jsx";
+import Plan from "../screens/Plan.jsx";
 import { Logs, Contracts, Automations, Diagnostics, ApiSdk, Settings } from "../screens/Misc.jsx";
 
 const TOUR_KEY = "pops_tour_done";
 const SIDEBAR_KEY = "pops_sidebar_collapsed";
 /** Form-like screens read better in a centered column than hugging the left edge. */
-const NARROW = new Set(["setup", "settings", "apisdk", "aisetup", "diagnostics"]);
+const NARROW = new Set(["setup", "settings", "plan", "apisdk", "aisetup", "diagnostics"]);
 const readHash = () => (location.hash || "").replace("#", "");
 
 function initialState() {
@@ -279,6 +280,7 @@ export default function Dashboard() {
             {screen === "apisdk" && <ApiSdk />}
             {screen === "aisetup" && <AiSetup />}
             {screen === "settings" && <Settings key={project?.id} />}
+            {screen === "plan" && <Plan />}
             </div>}
             </ErrorBoundary>
           </div>

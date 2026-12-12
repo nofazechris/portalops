@@ -85,6 +85,9 @@ contact the outside (replay, test delivery, contract test). The SDK retries `GET
 ### GET /api/v1/support
 The signed-in user's own support messages, newest first: `[{ reference, email, category, subject, message, status: "open" | "answered" | "closed", reply, createdAt, updatedAt }]`.
 
+### GET /api/v1/billing
+Signed-in browser session. `{ enabled: false }` when this server sells no plans. Otherwise `{ enabled: true, network, address, wallet, current: { plan: "free" | "builder" | "team", until }, plans: [{ id, name, pricePot, projects, contractsPerProject }], payments: [{ amountPot, plan, block, paidAt }], lastCheckedAt }`. `address` receives POT on Portaldot V3 Live; a transfer from the linked `wallet` is credited once final. With plans on, adding a project or contract past the plan's limit answers `409 plan_limit`.
+
 ### GET /api/v1/examples
 **Public.** The example contract catalog: `[{ id, title, tagline, category, contractName, events: [{ name, meaning }] }]`. See [Contracts and examples](../guides/contracts-and-examples.md).
 

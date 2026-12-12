@@ -32,10 +32,10 @@ export const navGroups = [
     { id: "aisetup", label: "AI Setup", icon: "✧" },
     { id: "apisdk", label: "API/SDK", icon: "{ }" },
   ] },
-  { label: "Project", items: [{ id: "settings", label: "Settings", icon: "⚙" }] },
+  { label: "Project", items: [{ id: "settings", label: "Settings", icon: "⚙" }, { id: "plan", label: "Plan", icon: "◈" }] },
 ];
 
-export const validScreens = ["overview", "setup", "events", "webhooks", "replay", "logs", "contracts", "automations", "diagnostics", "apisdk", "aisetup", "settings"];
+export const validScreens = ["overview", "setup", "events", "webhooks", "replay", "logs", "contracts", "automations", "diagnostics", "apisdk", "aisetup", "settings", "plan"];
 
 /** Implemented REST endpoints (all under /api/v1). */
 export const apiEndpoints = [

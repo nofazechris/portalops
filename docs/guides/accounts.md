@@ -122,6 +122,24 @@ Messages are sent through [Resend](https://resend.com):
 - **No key configured:** nothing is sent. In development the message (with its link) is printed to the server log; in production only a one-line note is logged, never the link.
 - A failing email provider never blocks sign-up or reveals whether an address exists. The signed-in *Resend email* button, which is about your own address, does say honestly when it could not send.
 
+## Plans, paid in POT
+
+Off unless the operator sets `PORTALOPS_BILLING_ADDRESS`. When on, the dashboard has a **Plan** page:
+
+| Plan | 30 days | Projects | Contracts in each |
+|---|---|---|---|
+| Free | 0 | 3 | 3 |
+| Builder | 25 POT | 10 | 20 |
+| Team | 100 POT | 20 | 100 |
+
+1. Link a Portaldot wallet to the account (you sign a short message).
+2. Send POT from that wallet to the address on the Plan page, on **Portaldot V3 Live**. Any wallet works.
+3. The worker sees the transfer once the block is final, usually within a minute.
+
+An amount of the Team price or more buys Team time, less buys Builder time, in proportion. Moving from Builder to Team keeps the value of what was left. When a plan ends, nothing is removed; only adding more is limited. PortalOps reads the chain and holds no keys or funds, so a refund is the operator sending POT back by hand.
+
+A payment sent from a wallet before it was linked is credited when the account links it.
+
 ## Help and support
 
 The **Support** page (`/support`) has quick answers and a contact form; signed-in users also see the answers to their messages there. The operator reads and answers them with `npm run support` (list, `reply <reference> "text"`, `close <reference>`). Set `PORTALOPS_SUPPORT_EMAIL` (with `RESEND_API_KEY`) to be emailed when someone writes. `/status` shows live system state; `/privacy` and `/terms` describe what is stored and the rules of use.
