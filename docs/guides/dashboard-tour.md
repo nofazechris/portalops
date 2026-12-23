@@ -89,14 +89,16 @@ Click any row.
 
 The list shows each webhook's address (or "built-in receiver"), status and filter. **Create webhook** takes an https address (or the
 built-in receiver), an optional description and an optional list of event names to receive (empty means everything, including undecoded logs).
+Open **Retries and timeout** in the same form to change how many attempts are made, the delays between them and the timeout.
 
 ### One webhook
 
 - **Send test delivery**, **Pause/Enable**, **Rotate secret** (the old secret stops working immediately; the new one is shown once) and
   **Delete**.
 - **Configuration:** the event filter and the **retry policy** as set for this webhook: maximum attempts, the backoff (first delay, longest
-  delay, always with jitter) and the per-attempt timeout. The signing secret is stored encrypted and cannot be viewed, only rotated. (The API
-  also lets you set how long PortalOps keeps trying; see the [API reference](../reference/api.md).)
+  delay, always with jitter) and the per-attempt timeout. **Edit** changes these four numbers; the change applies from the next attempt. The
+  signing secret is stored encrypted and cannot be viewed, only rotated. (How long PortalOps keeps trying, 24 hours by default, can be set
+  through the API only; see the [API reference](../reference/api.md).)
 - **Recent deliveries** with their attempts.
 - **Built-in test receiver** (only for those webhooks): shows what the receiver saw (signature verified, outcome) and a **mode** switch:
   *Healthy*, *Fail with HTTP 500*, *Fail with HTTP 400*, or *Time out*. This is how you rehearse failures: flip it, replay an event, watch

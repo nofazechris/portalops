@@ -18,6 +18,8 @@ COPY public ./public
 COPY packages/examples/featured.json ./packages/examples/featured.json
 # the event page's "verify against the chain" check runs in the browser and shares this dependency-free file with the server
 COPY packages/event-engine/chain-check.ts ./packages/event-engine/chain-check.ts
+# The webhook form starts from the default retry policy, which the API and worker use too.
+COPY packages/shared-types/index.ts ./packages/shared-types/index.ts
 RUN npm run build
 
 # ---- runtime ------------------------------------------------------------------------------------

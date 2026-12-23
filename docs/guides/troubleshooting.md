@@ -37,7 +37,7 @@ Open the event: every attempt shows the HTTP status, how long it took, and your 
 | `401` / `400` from your receiver | Your receiver rejected the signature | See [signature problems](#my-receiver-rejects-the-signature). Not retried: replay after fixing |
 | `404`, `410`, other `4xx` | Wrong URL or your route refused it | Fix the URL or route; not retried: replay after fixing |
 | `408`, `425`, `429`, `5xx` | Your server was overloaded or erroring | Retried automatically with backoff; if it ends `failed`, fix and replay |
-| `timeout` | No answer within the timeout (default 10 s) | Respond first, work after. Or raise `retryPolicy.timeoutMs` (max 30 s) |
+| `timeout` | No answer within the timeout (default 10 s) | Respond first, work after. Or raise the timeout (max 30 s): **Edit** on the webhook's page, or `retryPolicy.timeoutMs` in the API |
 | `blocked_target` | The URL resolves to a private, loopback or internal address | Use a public HTTPS URL. For local development, use a tunnel (`cloudflared`, `ngrok`) |
 | `invalid_url` | Not https, or malformed | Use `https://…` |
 | `response_too_large` | Your response exceeded 64 KB | Return a tiny body |

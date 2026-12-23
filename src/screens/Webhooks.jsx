@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api.js";
 import { timeAgo, useApi, useSession } from "../state.jsx";
 import { CopyButton, Empty, ErrorBox, Field, Loading, Modal, NeedsProject, PageHead, deliveryColor, deliveryLabel, fieldErrors } from "../ui.jsx";
+import { RETRY_FIELDS, duration, formToPolicy, policyToForm } from "../retryPolicy.js";
 
 function SecretModal({ secret, title, onClose }) {
   return (
@@ -18,15 +19,66 @@ function SecretModal({ secret, title, onClose }) {
   );
 }
 
+/** The four delivery settings, in seconds. Shared by "Create webhook" and "Edit delivery settings". */
+function RetryFields({ form, setForm, errors }) {
+  return (
+    <div className="retry-grid">
+      {RETRY_FIELDS.map((f) => (
+        <Field key={f.key} label={f.label} hint={f.hint} error={errors[f.key]}>
+          <input className="input mono" type="number" inputMode="decimal" min={f.min} max={f.max} step={f.scale === 1 ? 1 : "any"} value={form[f.key]}
+            aria-invalid={!!errors[f.key]} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+        </Field>
+      ))}
+    </div>
+  );
+}
+
+function RetryModal({ webhook, onClose, onSaved }) {
+  const [form, setForm] = useState(() => policyToForm(webhook.retryPolicy));
+  const [errors, setErrors] = useState({});
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(ev) {
+    ev.preventDefault(); setErr(null);
+    const r = formToPolicy(form);
+    setErrors(r.errors);
+    if (!r.policy) return;
+    setBusy(true);
+    try { await api.updateWebhook(webhook.id, { retryPolicy: r.policy }); onSaved(); } catch (e) { setErr(e); setBusy(false); }
+  }
+  return (
+    <Modal title="Edit delivery settings" onClose={onClose}>
+      <form noValidate onSubmit={submit}>
+        <RetryFields form={form} setForm={setForm} errors={errors} />
+        <div className="field-hint" style={{ marginBottom: 14, lineHeight: 1.5 }}>
+          Applies from the next attempt. A retry that is already scheduled keeps its time. PortalOps stops retrying {duration(webhook.retryPolicy.maxAgeMs)} after a delivery was created, whatever these say.
+        </div>
+        {err && <div className="field-error" style={{ marginBottom: 12 }}>{err.message}</div>}
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+          <button type="button" className="btn secondary" onClick={onClose}>Cancel</button>
+          <button className="btn primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function CreateModal({ projectId, onClose, onCreated }) {
   const [form, setForm] = useState({ url: "", description: "", filter: "", builtin: false });
+  const [retry, setRetry] = useState(() => policyToForm());
+  const [retryOpen, setRetryOpen] = useState(false);
+  const [retryErrors, setRetryErrors] = useState({});
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   async function submit(ev) {
-    ev.preventDefault(); setBusy(true); setErr(null);
+    ev.preventDefault(); setErr(null);
+    const r = formToPolicy(retry);
+    setRetryErrors(r.errors);
+    if (!r.policy) { setRetryOpen(true); return; } // never leave the reason hidden
+    setBusy(true);
     try {
-      const body = { eventFilter: form.filter.split(",").map((s) => s.trim()).filter(Boolean) };
+      const body = { retryPolicy: r.policy, eventFilter: form.filter.split(",").map((s) => s.trim()).filter(Boolean) };
       if (form.builtin) body.builtinReceiver = true; else body.url = form.url.trim();
       if (form.description.trim()) body.description = form.description.trim();
       onCreated(await api.createWebhook(projectId, body));
@@ -54,6 +106,10 @@ function CreateModal({ projectId, onClose, onCreated }) {
         <Field label="Events (optional)" hint="Comma-separated event names. Empty = every event, including undecoded logs." error={fe.eventFilter}>
           <input className="input mono" placeholder="QuestCompleted, RewardIssued" value={form.filter} onChange={set("filter")} />
         </Field>
+        <details className="retry-details" open={retryOpen} onToggle={(e) => setRetryOpen(e.currentTarget.open)}>
+          <summary>Retries and timeout (optional)</summary>
+          <RetryFields form={retry} setForm={setRetry} errors={retryErrors} />
+        </details>
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
           <button type="button" className="btn secondary" onClick={onClose}>Cancel</button>
           <button className="btn primary" disabled={busy}>{busy ? "Creating…" : "Create webhook"}</button>
@@ -149,6 +205,7 @@ export function WebhookDetail({ id, go }) {
   const [secret, setSecret] = useState(null);
   const [busy, setBusy] = useState("");
   const [confirm, setConfirm] = useState(null);
+  const [editing, setEditing] = useState(false);
 
   const w = list.data?.find((x) => x.id === id);
   if (list.loading && !list.data) return <Loading />;
@@ -186,11 +243,14 @@ export function WebhookDetail({ id, go }) {
 
       <div className="grid" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 16, marginTop: 18 }}>
         <div className="panel">
-          <h2 className="h2 sm" style={{ marginBottom: 8 }}>Configuration</h2>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+            <h2 className="h2 sm">Configuration</h2>
+            <button className="link-btn" onClick={() => setEditing(true)} aria-label="Edit delivery settings">Edit</button>
+          </div>
           <div className="kv"><span className="k">Events</span><span className="v">{w.eventFilter.length ? w.eventFilter.join(", ") : "All events"}</span></div>
           <div className="kv"><span className="k">Max attempts</span><span className="v">{w.retryPolicy.maxAttempts}</span></div>
-          <div className="kv"><span className="k">Backoff</span><span className="v">{w.retryPolicy.baseDelayMs / 1000}s base, {w.retryPolicy.maxDelayMs / 1000}s cap, jittered</span></div>
-          <div className="kv"><span className="k">Timeout</span><span className="v">{w.retryPolicy.timeoutMs / 1000}s</span></div>
+          <div className="kv"><span className="k">Backoff</span><span className="v">{duration(w.retryPolicy.baseDelayMs)} base, {duration(w.retryPolicy.maxDelayMs)} cap, jittered</span></div>
+          <div className="kv"><span className="k">Timeout</span><span className="v">{duration(w.retryPolicy.timeoutMs)}</span></div>
           <div className="kv"><span className="k">Signing secret</span><span className="v">Stored encrypted. Not viewable; rotate to get a new one.</span></div>
         </div>
         <div className="panel">
@@ -216,6 +276,7 @@ export function WebhookDetail({ id, go }) {
 
       {w.builtinReceiver && <ReceiverPanel id={id} />}
 
+      {editing && <RetryModal webhook={w} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); setMsg({ ok: true, text: "Delivery settings saved." }); list.reload(); }} />}
       {confirm && (
         <Modal title={confirm === "delete" ? "Delete this webhook?" : "Rotate signing secret?"} onClose={() => setConfirm(null)}>
           <p style={{ fontSize: 13.5, color: "var(--fg-2)", lineHeight: 1.55, marginTop: 0 }}>

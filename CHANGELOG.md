@@ -5,6 +5,7 @@ deployed continuously from `main`.
 
 ## Unreleased
 
+- **Retry settings in the dashboard.** Attempts, first and longest retry delay, and timeout can be set when creating a webhook and changed later with **Edit** on its page. Before, only the API and SDK could change them.
 - **Plans paid in POT** on Portaldot V3 Live: send POT from your linked wallet; the worker records the finalized transfer and turns the plan on. Off until the operator sets `PORTALOPS_BILLING_ADDRESS`.
 - **A second front door through Cloudflare** (`deploy/cloudflare-worker`): a small Worker that forwards to the app, for networks that cannot reach the Render address. The app trusts the visitor address it reports only with the shared `PORTALOPS_PROXY_SECRET`.
 - **Portaldot V3 Live support.** A project can now choose Portaldot V3 Live (`wss://live-v3-node.portaldot.dev`, chain id 780780777) as its network. It watches Rust (ink!) contracts there through the native node; the node is recognised by its genesis block and is only connected to when a project uses it, and a testnet outage no longer stops V3 Live projects. Solidity stays on the testnet (no public EVM RPC is known for V3 Live). Events from it carry `network: "portaldot-v3-live"`. `PORTALDOT_LIVE_NATIVE_RPC_URL=""` turns it off.
