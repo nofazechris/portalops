@@ -68,6 +68,9 @@ head was 205,000. That makes native backfill from a contract's deployment block 
 - **Do not hammer it block by block.** Asking for every block's state (or using polkadot-js `ApiPromise`'s per-block `api.at`) made the node close
   the WebSocket (`1000 Normal Closure`) after a few dozen requests, and polkadot-js then throws from inside the socket handler, which can take a
   Node process down. A plain JSON-RPC provider with range queries was stable.
+- **V3 Live refuses `state_queryStorage`** ("RPC call is unsafe to be called externally", seen 2026-12-21), while the testnet allows it. PortalOps
+  notices the refusal and reads `System.Events` with `state_getStorage` for each block instead, at most 8 requests at a time. The answer is the
+  same; catching up on old blocks is slower (`packages/chain-adapters/event-storage.ts`).
 - Real ink! events exist on the testnet (for example two `ContractEmitted` events in blocks 130,828 and 130,847). They carry the event's
   **signature topic** as the first topic, which is how ink! 5 metadata identifies an event.
 - Integers decode to decimal strings and accounts to SS58 (prefix 42).

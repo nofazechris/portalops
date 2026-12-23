@@ -5,6 +5,7 @@ deployed continuously from `main`.
 
 ## Unreleased
 
+- **Fix: events on Portaldot V3 Live could not be read.** Its public node refuses the range call PortalOps used (`state_queryStorage`), so V3 Live projects received no events and POT plan payments could not be seen. PortalOps now reads each block's events with a call the node allows, and still uses the faster range call where it is permitted (the testnet).
 - **Retry settings in the dashboard.** Attempts, first and longest retry delay, and timeout can be set when creating a webhook and changed later with **Edit** on its page. Before, only the API and SDK could change them.
 - **Plans paid in POT** on Portaldot V3 Live: send POT from your linked wallet; the worker records the finalized transfer and turns the plan on. Off until the operator sets `PORTALOPS_BILLING_ADDRESS`.
 - **A second front door through Cloudflare** (`deploy/cloudflare-worker`): a small Worker that forwards to the app, for networks that cannot reach the Render address. The app trusts the visitor address it reports only with the shared `PORTALOPS_PROXY_SECRET`.

@@ -1,5 +1,5 @@
 import type { BlockRef, ChainAdapter, RawEvmLog } from "../shared-types/index.ts";
-import { BlockUnavailableError } from "./errors.ts";
+import { EventStorage } from "./event-storage.ts";
 
 /**
  * Native Portaldot (Substrate) reader for ink! contracts. Portaldot's runtime has the Contracts pallet next to pallet-revive, so a
@@ -73,8 +73,6 @@ export function asChainAdapter(chain: NativeChain, chainId: number): ChainAdapte
   };
 }
 
-const isPruned = (e: unknown): boolean => /discarded|pruned|unknown block|not found|State already|header not found/i.test(e instanceof Error ? e.message : String(e));
-
 // polkadot-js is loaded on first use, so processes that never touch ink! contracts do not pay for it. This adapter talks to the node
 // with the plain JSON-RPC provider and decodes events with a type registry built from the node's own metadata. It deliberately avoids
 // ApiPromise: that opens background subscriptions and asks for every block's state, and this node answers a burst of requests by dropping
@@ -88,7 +86,7 @@ export class PolkadotNativeChain implements NativeChain {
   private provider: any;
   private registry: any;
   private lib!: { xxhashAsU8a: (d: Uint8Array | string, bits?: 64 | 128 | 192 | 256 | 320 | 384 | 448 | 512) => Uint8Array; blake2AsHex: (d: Uint8Array, bits?: 64 | 128 | 256 | 384 | 512) => string; decodeAddress: (a: string) => Uint8Array; hexToU8a: (h: string) => Uint8Array; u8aConcat: (...a: Uint8Array[]) => Uint8Array; u8aToHex: (a: Uint8Array) => string };
-  private eventsKey = "";
+  private events!: EventStorage;
   private constructor() {}
 
   static async connect(wsUrl: string, timeoutMs = 20_000): Promise<PolkadotNativeChain> {
@@ -110,7 +108,7 @@ export class PolkadotNativeChain implements NativeChain {
       throw e;
     }
     // System.Events: twox128("System") ++ twox128("Events")
-    c.eventsKey = util.u8aToHex(util.u8aConcat(crypto.xxhashAsU8a("System", 128), crypto.xxhashAsU8a("Events", 128)));
+    c.events = new EventStorage((method, params) => c.call(method, params), util.u8aToHex(util.u8aConcat(crypto.xxhashAsU8a("System", 128), crypto.xxhashAsU8a("Events", 128))));
     return c;
   }
 
@@ -162,50 +160,21 @@ export class PolkadotNativeChain implements NativeChain {
     }
   }
 
-  /**
-   * ContractEmitted events in [from, to]. Instead of asking for every block's events (hundreds of requests), it asks ONCE which blocks changed
-   * the System.Events storage between the two ends. A block that is not listed has exactly the events of the last listed block before it,
-   * so every block's events can be reconstructed from the listed ones, and only blocks whose events contain a ContractEmitted cost any
-   * further requests.
-   */
-  /** The event records of every block in [from, to], as runs of consecutive blocks that share the same records. */
+  /** The event records of every block in [from, to], as runs of consecutive blocks that share the same records (most blocks repeat the one before). */
   private async eventRuns(from: number, to: number) {
+    const { changes, hashes } = await this.events.read(from, to);
+    const sets: { number: number; records: any[] }[] = [];
+    for (const c of changes) sets.push({ number: c.number, records: await this.decodeRecords(c.value) });
+    const runs = sets.map((s, i) => ({ records: s.records, first: Math.max(from, s.number), last: Math.min(to, i + 1 < sets.length ? sets[i + 1].number - 1 : to) }));
     const hashAt = async (n: number) => {
-      const h = await this.call<string | null>("chain_getBlockHash", [n]);
+      const h = hashes.get(n) ?? (await this.call<string | null>("chain_getBlockHash", [n]));
       if (!h) throw new Error(`Block ${n} has no hash yet`);
       return h;
     };
-    const hFrom = await hashAt(from);
-    const hTo = to === from ? hFrom : await hashAt(to);
-
-    let changes: { block: string; changes: [string, string | null][] }[];
-    let atFrom: string | null;
-    try {
-      [changes, atFrom] = await Promise.all([
-        this.call<typeof changes>("state_queryStorage", [[this.eventsKey], hFrom, hTo]),
-        this.call<string | null>("state_getStorage", [this.eventsKey, hFrom]),
-      ]);
-    } catch (e) {
-      if (isPruned(e)) throw new BlockUnavailableError(from, "the node has discarded that block's state");
-      throw e;
-    }
-
-    // The value of System.Events at each block where it changed, in block order, starting at `from`.
-    const numbered: { number: number; value: string | null }[] = [];
-    for (let i = 0; i < changes.length; i += 8) {
-      const slice = changes.slice(i, i + 8);
-      const heads = await Promise.all(slice.map((c) => this.header(c.block)));
-      slice.forEach((c, j) => numbered.push({ number: heads[j].number, value: c.changes[0]?.[1] ?? null }));
-    }
-    numbered.sort((a, b) => a.number - b.number);
-    if (!numbered.length || numbered[0].number > from) numbered.unshift({ number: from, value: atFrom }); // make sure the start is covered
-    const sets: { number: number; records: any[] }[] = [];
-    for (const n of numbered) sets.push({ number: n.number, records: await this.decodeRecords(n.value) });
-
-    const runs = sets.map((s, i) => ({ records: s.records, first: Math.max(from, s.number), last: Math.min(to, i + 1 < sets.length ? sets[i + 1].number - 1 : to) }));
-    return { runs, hFrom, hTo, hashAt: async (n: number) => (n === from ? hFrom : n === to ? hTo : await hashAt(n)) };
+    return { runs, hashAt };
   }
 
+  /** ContractEmitted events in [from, to]. Only blocks whose events contain one cost any further requests. */
   async getContractEvents(from: number, to: number, contracts?: Set<string>): Promise<RawInkEvent[]> {
     const { runs, hashAt } = await this.eventRuns(from, to);
     const out: RawInkEvent[] = [];

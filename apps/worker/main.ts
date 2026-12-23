@@ -45,6 +45,8 @@ const NATIVE_RPC = process.env.PORTALDOT_NATIVE_RPC_URL || "wss://test-node-v3.p
 const LIVE = liveNetworkConfig(); // Portaldot V3 Live: Rust (ink!) contracts only
 const live = LIVE ? createInkNetwork(LIVE) : null;
 const NATIVE_MAX_LOOKBACK = Number(process.env.PORTALOPS_NATIVE_MAX_LOOKBACK_BLOCKS || 100_000);
+/** V3 Live is read block by block (about 10 blocks a second), and deliveries wait for a pass to end: catch up in short steps. */
+const LIVE_BLOCKS_PER_PASS = 60;
 const DEMO_LOOKBACK = Number(process.env.PORTALOPS_DEMO_LOOKBACK_BLOCKS || 120_000); // covers the whole testnet so far
 const DEFAULT_LOOKBACK = 1_000;
 
@@ -96,6 +98,7 @@ async function ingestLiveProject(p: ProjectRecord): Promise<number> {
   try {
     const r = await ingestNativeOnce({
       projectId: p.id, chain: await live.chain(), store, evmChainId: live.chainId, network: live.id, enqueueDeliveries: true, maxLookback: NATIVE_MAX_LOOKBACK,
+      maxBlocksPerPass: LIVE_BLOCKS_PER_PASS,
       contracts: ink.map((c) => ({ address: c.address, metadata: c.abi, startBlock: c.startBlock })),
       onBatch: ({ block, head }) => beat({ phase: "ingesting-live", project: p.id, block, head }),
     });
