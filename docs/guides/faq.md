@@ -107,7 +107,7 @@ Yes: it is open source, ships a Dockerfile and a Render blueprint, and runs on S
 [Put it live](../operations/live-deploy.md) and [Deployment](../operations/deployment.md).
 
 ### Where are the limits?
-Rate limits are in memory (run one API instance), one worker per database, EVM side only, testnet only. The
+Rate limits are in memory (run one API instance), one worker per database, and Solidity contracts on the testnet only (mainnet watches Rust contracts). The
 [architecture page](../architecture/overview.md#limits) lists them.
 
 ## Still stuck?

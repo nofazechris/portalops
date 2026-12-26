@@ -1,12 +1,14 @@
 # PortalOps
 
-**The event layer for Portaldot.** PortalOps watches smart contracts on the Portaldot V3.0 testnet, Solidity and Rust (ink!) alike, and delivers
+**The event layer for Portaldot.** Live on Portaldot Mainnet. PortalOps watches smart contracts, Solidity and Rust (ink!) alike, and delivers
 every event to your app as a signed, retried, replayable webhook, with a dashboard, REST API, TypeScript SDK and a Claude (MCP) assistant on top.
-Hackathon track: **Modular Cloud & Middleware**. Testnet only (EVM chain id `420420777`).
+
+🏆 **Community Choice Award, Portaldot Hacker House 2026**, chosen by community vote ([announcement](https://x.com/PortaldotL0/status/2123008818778886329)).
 
 | | |
 |---|---|
-| Live app | https://portalops.onrender.com (free hosting that sleeps when idle: the first load can take up to a minute) |
+| Live app | https://portalops.onrender.com (the first load can take up to a minute) |
+| Networks | **Portaldot Mainnet** (V3 Live): Rust (ink!) contracts · **Portaldot V3.0 testnet**: Solidity and Rust (ink!) contracts |
 | Try it, no signup | [Playground](https://portalops.onrender.com/playground) · [Arena Lab](https://portalops.onrender.com/arena) (interactive game challenges) · [public explorer](https://portalops.onrender.com/app) |
 | Read | [Docs](https://portalops.onrender.com/docs) · [Pitch deck](https://portalops.onrender.com/pitch) ([PDF](https://portalops.onrender.com/pitch/portalops-pitch.pdf)) · [Walkthrough video](https://youtu.be/fau4mVZS1iY) |
 | Packages on npm | [`@portalops/sdk`](https://www.npmjs.com/package/@portalops/sdk) · [`@portalops/mcp`](https://www.npmjs.com/package/@portalops/mcp) (`npx -y @portalops/mcp`) |
@@ -40,7 +42,7 @@ the watching, decoding, confirming, delivering and recovering is done for you. Y
 sentence: with our Claude (MCP) server, "track my token contract and send transfers to my API" becomes a registered contract, a signed webhook and a
 test delivery, with Claude able to read the events, replay failures and diagnose a failed delivery afterwards. One rule we hold on purpose: **an agent
 never sees your private keys**, so deploying stays a command you run. The next step is making deploy-and-watch one motion, and letting an agent react
-to events as they land (see [what is live and what is next](#honest-limits)).
+to events as they land (see [what is live and what is next](#good-to-know)).
 
 **Why Portaldot, specifically.** Portaldot runs two contract engines on one chain: an EVM for Solidity, and ink! for Rust. They report events in different
 places, only about the last 256 blocks can be fetched by number, and deploying costs weight, not the gas you are used to. None of it is hard once you know.
@@ -57,9 +59,8 @@ for any of it. Every EVM event has a **Verify against the chain** button, and it
 go onto the testnet, get captured, decoded, finalized and delivered as a signed webhook. Then click **Verify against the chain** and ask the chain
 yourself.
 
-**What we will tell you before you ask.** It is testnet software on free hosting, with no outside users yet, and we have not deployed our own Rust
-contract live (it needs about 420 tPOT locked). One-step deploy and agent triggers are the roadmap, not today's product. The full list is under
-[Honest limits](#honest-limits). Our view is that a judge who finds a limit in our README before finding it in our demo trusts the rest of it more.
+**What is next.** Solidity on mainnet, one-step deploy-and-watch, and events that can trigger an AI agent. What to know before you rely on it is under
+[Good to know](#good-to-know).
 
 ## Verify it yourself (5 minutes, no key, no trust needed)
 
@@ -250,15 +251,16 @@ The full manual is in [docs/](docs/README.md): [quickstart](docs/guides/quicksta
 [security review](docs/security/review.md) and [troubleshooting](docs/guides/troubleshooting.md). The API reference, the environment reference and every
 link are checked by tests, so they cannot silently drift from the code.
 
-## Honest limits
+## Good to know
 
-- **Testnet software.** No real funds are involved and it has not had an external security audit ([what was checked](docs/security/review.md)).
-- **Free hosting** sleeps when idle; one instance watches one network. Account emails are only delivered when a Resend key is configured; AI
+- **Security.** PortalOps never holds your keys or funds. It has not had an external security audit yet ([what was checked](docs/security/review.md)).
+- **Free hosting** sleeps when idle. Account emails are only delivered when a Resend key is configured; AI
   explanations only when an Anthropic key is configured. Both are off by default and everything else works without them.
 - **Native (ink!) decoding of a live contract** of ours is not shown yet: it needs a funded native account to deploy `contracts/ink/portal_ping_ink`.
   The reader, finality and reorg handling are verified against the live chain and real metadata, as above.
 - **Not deployed by us:** the Token, Bounty and Arena examples.
-- **Testnet only.** The original mainnet has no EVM and refuses ink! 5. A separate V3 Live chain exists (EVM chain id 780780777), but we found no public EVM RPC for it and have not run anything there ([field notes, section 8](docs/architecture/network-compatibility.md)). `npm run network:check` re-checks any network in seconds.
+- **Mainnet watches Rust (ink!) contracts.** Solidity contracts are watched on the testnet, because we found no public EVM RPC for mainnet
+  ([field notes, section 8](docs/architecture/network-compatibility.md)). `npm run network:check` re-checks any network in seconds.
 - **Roadmap, not product:** one-step deploy-and-watch, events as triggers for an agent loop, an agent audit trail, and security alert rules. Today an agent (Claude) can register contracts, create webhooks, read events, replay and diagnose; deploying is a command you run yourself, on purpose, so no agent ever holds your keys.
 - Webhooks are at-least-once; PortalOps makes duplicates harmless (stable event ids) rather than pretending exactly-once is possible over HTTP.
 
